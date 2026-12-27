@@ -2,6 +2,7 @@ import { fmtLong, fmtRange, periodDot } from '../dates';
 import type { DocContext } from '../types';
 import {
   collegeHeader,
+  fitUnderscores,
   NBSP,
   newDocument,
   P,
@@ -9,6 +10,8 @@ import {
   table,
   tc,
   tr,
+  textWidthTwips,
+  underscoresInRemainder,
   type Align,
 } from './common';
 
@@ -31,8 +34,11 @@ const PAGE_TEXT_W = 11910 - 221 - 1298;
 /** Сколько подчёркиваний «_» поставить, чтобы значение не вылезало за строку. */
 function underlinesFor(value: string, size: number, available: number): string {
   const text = value.trim();
-  if (text) return '_'.repeat(Math.max(8, Math.floor(available / 8.4) - text.length));
-  return '_'.repeat(Math.max(10, Math.floor((available * 0.8) / 8.4)));
+  if (text) {
+    const used = textWidthTwips(text, size);
+    return '_'.repeat(Math.max(6, underscoresInRemainder(available, used, size)));
+  }
+  return fitUnderscores(available, size);
 }
 
 function u(text: string, size = SIZE_FIELD) {
@@ -76,13 +82,10 @@ export function buildAssignmentDocument(ctx: DocContext) {
   const rows = [];
 
   // 1. ФИО — одной строкой (неразрывные пробелы), подчёркнуто;
-  //    нижнее подчёркивание — отдельной строкой в том же абзаце, но НЕРАЗРЫВНОЙ полосой.
-  //    Если ФИО длиннее строки, Word переносит его, но никогда не рвёт посередине слова,
-  //    а линия под ним остаётся сплошной.
+  //    нижняя линия под ФИО — отдельной строкой, подогнана под ширину ячейки.
+  //    Если ФИО очень длинное, оно переносится только целиком, а линия остаётся сплошной.
   const fioText = fullName || '_'.repeat(15);
-  // Оценка длины ФИО в подчёркиваниях 12 pt: 1 подчёркивание ≈ 8.4 twips, 14 pt-символ ≈ 10 twips.
-  const fioLen = fioText.length;
-  const tailCount = Math.max(6, Math.floor(VALUE_AVAIL / 8.4) - Math.ceil(fioLen * 1.15) - 2);
+  const tailCount = fitUnderscores(VALUE_AVAIL, SIZE_TABLE).length;
   rows.push(
     row(
       [
@@ -276,17 +279,19 @@ export function buildAssignmentDocument(ctx: DocContext) {
   // ── блок подписей ───────────────────────────────────────────────────────
   // Все подчёркивания — неразрывные полосы «_» (noWrap), каждая строка держится целиком.
   const SIGN_W = PAGE_TEXT_W - 402 - 200; // доступная ширина после отступа блока подписей
-  const LONG_LINE = '_'.repeat(Math.floor((PAGE_TEXT_W - 402) / 8.4) - 1);
+  const LONG_LINE = fitUnderscores(PAGE_TEXT_W - 402, SIZE_SIGN);
+
+  // Хвост подписи: остаток строки после «Обучающийся Фамилия Имя Отчество».
+  const signLabelW = textWidthTwips('Обучающийся ', SIZE_SIGN);
+  const fioW = textWidthTwips(fullName || '_'.repeat(20), SIZE_SIGN);
+  const signTail = Math.max(8, underscoresInRemainder(SIGN_W - signLabelW - fioW, 0, SIZE_SIGN));
 
   const fioInline = P(
     [
       tr('Обучающийся ', { size: SIZE_SIGN }),
       tr(fullName || '_'.repeat(20), { size: SIZE_SIGN, underline: true, noWrap: true }),
       tr(' ', { size: SIZE_SIGN }),
-      tr('_'.repeat(Math.max(8, Math.floor((SIGN_W - fullName.length * 8.4 - 14 * 8.4) / 8.4))), {
-        size: SIZE_SIGN,
-        noWrap: true,
-      }),
+      tr('_'.repeat(signTail), { size: SIZE_SIGN, noWrap: true }),
     ],
     { before: 100, indentLeft: 402, keepNext: true, keepLines: true },
   );
@@ -294,7 +299,7 @@ export function buildAssignmentDocument(ctx: DocContext) {
   const signChildren = [
     P([tr('С программой практики ознакомлен:', { size: SIZE_SIGN })], { before: 200, indentLeft: 402, keepNext: true }),
     fioInline,
-    P([tr('ФИО', { size: 20 }), tr(' '.repeat(46), { size: 20 }), tr('подпись', { size: 20 })], { indentLeft: 2300 }),
+    P([tr('ФИО', { size: 20 }), tr(NBSP.repeat(46), { size: 20 }), tr('подпись', { size: 20 })], { indentLeft: 2300 }),
     P(
       [
         tr('Дата сдачи отчета по практике ', { size: SIZE_SIGN }),

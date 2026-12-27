@@ -98,7 +98,7 @@ export function buildAttestationDocument(ctx: DocContext) {
     P([tr(student.fio?.trim() ? oneLineFio(student.fio) : '________________________________', { size: 24, noWrap: !!student.fio?.trim() })], { before: 80, keepLines: true }),
     P([tr(`обучающийся по специальности/профессии ${flow.specialtyCode} ${flow.specialtyName}`, { size: 24 })], { before: 60 }),
     P(
-      [tr(`в объеме ${flow.hours} час. ${periodLong(flow.periodFrom, flow.periodTo)}.`, { size: 24 })],
+      [tr(`в объеме ${flow.hours} час. ${periodLong(flow.periodFrom, flow.periodTo)}`, { size: 24 })],
       { before: 60 },
     ),
     P([tr(`в организации: ${orgLine || '________________________________'}`, { size: 24 })], { before: 60, keepNext: true }),

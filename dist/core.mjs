@@ -16039,6 +16039,10 @@ function fitUnderscores(widthTwips, sizeHpt = 24, ideal) {
   const n = ideal != null ? Math.min(ideal, can) : can;
   return "_".repeat(Math.max(0, n));
 }
+function underscoresInRemainder(availableTwips, usedTwips, sizeHpt = 24) {
+  const room = Math.max(0, (availableTwips - usedTwips) * 0.95 - 40);
+  return Math.floor(room / underscoreWidthTwips(sizeHpt));
+}
 function tr(text, o = {}) {
   const raw = String(text ?? "");
   const value = o.noWrap ? raw.replace(/\s+/g, NBSP) : raw;
@@ -16223,8 +16227,11 @@ var NUM_COL = 766;
 var PAGE_TEXT_W = 11910 - 221 - 1298;
 function underlinesFor(value, size, available) {
   const text = value.trim();
-  if (text) return "_".repeat(Math.max(8, Math.floor(available / 8.4) - text.length));
-  return "_".repeat(Math.max(10, Math.floor(available * 0.8 / 8.4)));
+  if (text) {
+    const used = textWidthTwips(text, size);
+    return "_".repeat(Math.max(6, underscoresInRemainder(available, used, size)));
+  }
+  return fitUnderscores(available, size);
 }
 function u(text, size = SIZE_FIELD) {
   return tr(text.trim(), { size, underline: true });
@@ -16244,8 +16251,7 @@ function buildAssignmentDocument(ctx) {
   const num2 = (n) => P([tr(n, { size: SIZE_FIELD })], { indentLeft: 200 });
   const rows = [];
   const fioText = fullName || "_".repeat(15);
-  const fioLen = fioText.length;
-  const tailCount = Math.max(6, Math.floor(VALUE_AVAIL / 8.4) - Math.ceil(fioLen * 1.15) - 2);
+  const tailCount = fitUnderscores(VALUE_AVAIL, SIZE_TABLE).length;
   rows.push(
     row(
       [
@@ -16411,23 +16417,23 @@ function buildAssignmentDocument(ctx) {
   });
   const planTable = table(planCols, planRows, { borders: true, align: "left", indent: 412 });
   const SIGN_W = PAGE_TEXT_W - 402 - 200;
-  const LONG_LINE = "_".repeat(Math.floor((PAGE_TEXT_W - 402) / 8.4) - 1);
+  const LONG_LINE = fitUnderscores(PAGE_TEXT_W - 402, SIZE_SIGN);
+  const signLabelW = textWidthTwips("\u041E\u0431\u0443\u0447\u0430\u044E\u0449\u0438\u0439\u0441\u044F ", SIZE_SIGN);
+  const fioW = textWidthTwips(fullName || "_".repeat(20), SIZE_SIGN);
+  const signTail = Math.max(8, underscoresInRemainder(SIGN_W - signLabelW - fioW, 0, SIZE_SIGN));
   const fioInline = P(
     [
       tr("\u041E\u0431\u0443\u0447\u0430\u044E\u0449\u0438\u0439\u0441\u044F ", { size: SIZE_SIGN }),
       tr(fullName || "_".repeat(20), { size: SIZE_SIGN, underline: true, noWrap: true }),
       tr(" ", { size: SIZE_SIGN }),
-      tr("_".repeat(Math.max(8, Math.floor((SIGN_W - fullName.length * 8.4 - 14 * 8.4) / 8.4))), {
-        size: SIZE_SIGN,
-        noWrap: true
-      })
+      tr("_".repeat(signTail), { size: SIZE_SIGN, noWrap: true })
     ],
     { before: 100, indentLeft: 402, keepNext: true, keepLines: true }
   );
   const signChildren = [
     P([tr("\u0421 \u043F\u0440\u043E\u0433\u0440\u0430\u043C\u043C\u043E\u0439 \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438 \u043E\u0437\u043D\u0430\u043A\u043E\u043C\u043B\u0435\u043D:", { size: SIZE_SIGN })], { before: 200, indentLeft: 402, keepNext: true }),
     fioInline,
-    P([tr("\u0424\u0418\u041E", { size: 20 }), tr(" ".repeat(46), { size: 20 }), tr("\u043F\u043E\u0434\u043F\u0438\u0441\u044C", { size: 20 })], { indentLeft: 2300 }),
+    P([tr("\u0424\u0418\u041E", { size: 20 }), tr(NBSP.repeat(46), { size: 20 }), tr("\u043F\u043E\u0434\u043F\u0438\u0441\u044C", { size: 20 })], { indentLeft: 2300 }),
     P(
       [
         tr("\u0414\u0430\u0442\u0430 \u0441\u0434\u0430\u0447\u0438 \u043E\u0442\u0447\u0435\u0442\u0430 \u043F\u043E \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0435 ", { size: SIZE_SIGN }),
@@ -16566,7 +16572,7 @@ function buildAttestationDocument(ctx) {
     P([tr(student.fio?.trim() ? oneLineFio(student.fio) : "________________________________", { size: 24, noWrap: !!student.fio?.trim() })], { before: 80, keepLines: true }),
     P([tr(`\u043E\u0431\u0443\u0447\u0430\u044E\u0449\u0438\u0439\u0441\u044F \u043F\u043E \u0441\u043F\u0435\u0446\u0438\u0430\u043B\u044C\u043D\u043E\u0441\u0442\u0438/\u043F\u0440\u043E\u0444\u0435\u0441\u0441\u0438\u0438 ${flow.specialtyCode} ${flow.specialtyName}`, { size: 24 })], { before: 60 }),
     P(
-      [tr(`\u0432 \u043E\u0431\u044A\u0435\u043C\u0435 ${flow.hours} \u0447\u0430\u0441. ${periodLong(flow.periodFrom, flow.periodTo)}.`, { size: 24 })],
+      [tr(`\u0432 \u043E\u0431\u044A\u0435\u043C\u0435 ${flow.hours} \u0447\u0430\u0441. ${periodLong(flow.periodFrom, flow.periodTo)}`, { size: 24 })],
       { before: 60 }
     ),
     P([tr(`\u0432 \u043E\u0440\u0433\u0430\u043D\u0438\u0437\u0430\u0446\u0438\u0438: ${orgLine || "________________________________"}`, { size: 24 })], { before: 60, keepNext: true }),
