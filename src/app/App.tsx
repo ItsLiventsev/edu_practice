@@ -712,6 +712,36 @@ function FilePage(props: {
 
   const summary = summarizeFile(file);
 
+  const scrollToSection = (id: string) => {
+    const el = document.getElementById(id);
+    const scroller = document.getElementById('scroller');
+    if (!el) return;
+    if (scroller) {
+      const top = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - 16;
+      scroller.scrollTo({ top: Math.max(0, top), behavior: 'instant' });
+    } else {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+  const navItems: [string, string][] = isTeacher
+    ? [
+        ['sec-practice', 'Практика'],
+        ['sec-roster', 'Студенты'],
+        ['sec-person', 'Обучающийся'],
+        ['sec-assignment', 'Задание'],
+        ['sec-diary', 'Дневник'],
+        ['sec-attestation', 'Аттестация'],
+        ['sec-characteristic', 'Характеристика'],
+      ]
+    : [
+        ['sec-practice', 'Практика'],
+        ['sec-person', 'Обучающийся'],
+        ['sec-assignment', 'Задание'],
+        ['sec-diary', 'Дневник'],
+        ['sec-attestation', 'Аттестация'],
+        ['sec-characteristic', 'Характеристика'],
+      ];
+
   return (
     <div class="file-page" key={file.flow.id}>
       <div class="page-inner">
@@ -742,16 +772,25 @@ function FilePage(props: {
           </div>
         </div>
 
+        <nav class="page-nav" aria-label="Разделы файла">
+          {navItems.map(([id, label]) => (
+            <button class="page-nav-chip" type="button" key={id} onClick={() => scrollToSection(id)}>
+              {label}
+            </button>
+          ))}
+        </nav>
+
         <div class="layout">
           <div class="main-col">
             {isTeacher ? (
               <>
-                <SectionCard no="01" title="Практика и поток" desc="Общие поля для всех студентов группы: вид практики, специальность, модуль, сроки и руководитель.">
+                <SectionCard no="01" id="sec-practice" title="Практика и поток" desc="Общие поля для всех студентов группы: вид практики, специальность, модуль, сроки и руководитель.">
                   <FlowEditor flow={flow} onFlow={patchFlow} orgDefaults onApplyOrgToAll={patchOrgToAll} />
                 </SectionCard>
 
                 <SectionCard
                   no="02"
+                  id="sec-roster"
                   title="Студенты потока"
                   desc="Добавляйте вручную, вставляйте список из Excel или CSV. Выберите студента, чтобы заполнить его документы."
                   actions={
@@ -796,7 +835,10 @@ function FilePage(props: {
                             <button
                               class="roster-main"
                               type="button"
-                              onClick={() => setActiveStudent(st.id)}
+                              onClick={() => {
+                                setActiveStudent(st.id);
+                                window.setTimeout(() => scrollToSection('student-editor'), 70);
+                              }}
                               title="Открыть документы студента"
                             >
                               <span class="roster-num">{i + 1}</span>
@@ -866,7 +908,7 @@ function FilePage(props: {
               </>
             ) : (
               <>
-                <SectionCard no="01" title="Практика" desc="Вид практики, специальность, модуль и сроки — общие поля для всех документов.">
+                <SectionCard no="01" id="sec-practice" title="Практика" desc="Вид практики, специальность, модуль и сроки — общие поля для всех документов.">
                   <FlowEditor flow={flow} onFlow={patchFlow} />
                 </SectionCard>
                 <StudentEditor flow={flow} student={student} role={file.role} onChange={patchStudent} offset={1} />

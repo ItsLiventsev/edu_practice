@@ -14351,12 +14351,14 @@ function P(content, o = {}) {
 function caption(text, size = 18) {
   return P([tr(text, { size })], { align: "center", before: 0, after: 40 });
 }
-function collegeHeader(size = 24) {
+function collegeHeader() {
   return [
-    P([tr("\u0414\u0415\u041F\u0410\u0420\u0422\u0410\u041C\u0415\u041D\u0422 \u041E\u0411\u0420\u0410\u0417\u041E\u0412\u0410\u041D\u0418\u042F \u0418 \u041D\u0410\u0423\u041A\u0418 \u0413\u041E\u0420\u041E\u0414\u0410 \u041C\u041E\u0421\u041A\u0412\u042B", { size })], { align: "center" }),
-    P([tr("\u0413\u041E\u0421\u0423\u0414\u0410\u0420\u0421\u0422\u0412\u0415\u041D\u041D\u041E\u0415 \u0411\u042E\u0414\u0416\u0415\u0422\u041D\u041E\u0415 \u041F\u0420\u041E\u0424\u0415\u0421\u0421\u0418\u041E\u041D\u0410\u041B\u042C\u041D\u041E\u0415 \u041E\u0411\u0420\u0410\u0417\u041E\u0412\u0410\u0422\u0415\u041B\u042C\u041D\u041E\u0415 \u0423\u0427\u0420\u0415\u0416\u0414\u0415\u041D\u0418\u0415 \u0413\u041E\u0420\u041E\u0414\u0410 \u041C\u041E\u0421\u041A\u0412\u042B", { size })], { align: "center" }),
-    P([tr("\xAB\u041A\u041E\u041B\u041B\u0415\u0414\u0416 \u0410\u0412\u0422\u041E\u041C\u0410\u0422\u0418\u0417\u0410\u0426\u0418\u0418 \u0418 \u0418\u041D\u0424\u041E\u0420\u041C\u0410\u0426\u0418\u041E\u041D\u041D\u042B\u0425", { size })], { align: "center" }),
-    P([tr("\u0422\u0415\u0425\u041D\u041E\u041B\u041E\u0413\u0418\u0419 \u2116 20\xBB", { size })], { align: "center", after: 80 })
+    P(
+      [tr("\u0414\u0415\u041F\u0410\u0420\u0422\u0410\u041C\u0415\u041D\u0422 \u041E\u0411\u0420\u0410\u0417\u041E\u0412\u0410\u041D\u0418\u042F \u0418 \u041D\u0410\u0423\u041A\u0418 \u0413\u041E\u0420\u041E\u0414\u0410 \u041C\u041E\u0421\u041A\u0412\u042B \u0413\u041E\u0421\u0423\u0414\u0410\u0420\u0421\u0422\u0412\u0415\u041D\u041D\u041E\u0415 \u0411\u042E\u0414\u0416\u0415\u0422\u041D\u041E\u0415 \u041F\u0420\u041E\u0424\u0415\u0421\u0421\u0418\u041E\u041D\u0410\u041B\u042C\u041D\u041E\u0415 \u041E\u0411\u0420\u0410\u0417\u041E\u0412\u0410\u0422\u0415\u041B\u042C\u041D\u041E\u0415 \u0423\u0427\u0420\u0415\u0416\u0414\u0415\u041D\u0418\u0415 \u0413\u041E\u0420\u041E\u0414\u0410 \u041C\u041E\u0421\u041A\u0412\u042B", { size: 22 })],
+      { align: "center", indentLeft: 762, indentRight: 988 }
+    ),
+    P([tr("\xAB\u041A\u041E\u041B\u041B\u0415\u0414\u0416 \u0410\u0412\u0422\u041E\u041C\u0410\u0422\u0418\u0417\u0410\u0426\u0418\u0418 \u0418 \u0418\u041D\u0424\u041E\u0420\u041C\u0410\u0426\u0418\u041E\u041D\u041D\u042B\u0425", { size: 28 })], { align: "center" }),
+    P([tr("\u0422\u0415\u0425\u041D\u041E\u041B\u041E\u0413\u0418\u0419 \u2116 20\xBB", { size: 28 })], { align: "center", after: 60 })
   ];
 }
 var LINE = { style: "single", size: 4, color: "000000" };
@@ -14406,6 +14408,7 @@ function table(cols, rows, o = {}) {
     width: { size: width, type: "dxa" },
     layout: "fixed",
     alignment: o.align || "center",
+    ...o.indent ? { indent: { size: o.indent, type: "dxa" } } : {},
     borders: o.borders === false ? NO_BORDERS : TABLE_BORDERS,
     margins: { top: 40, bottom: 40, left: 80, right: 80 }
   });
@@ -14462,58 +14465,221 @@ function reviewNote(text = "\u0417\u0430\u043F\u043E\u043B\u043D\u0435\u043D\u04
 }
 
 // src/core/docx/assignment.ts
+var MARGIN_ASSIGN = { top: 709, right: 221, bottom: 919, left: 1298, header: 0, footer: 652 };
+var SIZE_FIELD = 28;
+var SIZE_TABLE = 24;
+var SIZE_CAPTION = 16;
+var SIZE_SIGN = 24;
+function underscoresFor(value, total = 67, min = 10) {
+  return "_".repeat(Math.max(min, total - value.trim().length));
+}
+function blankLine(len = 40) {
+  return "_".repeat(len);
+}
 function buildAssignmentDocument(ctx) {
   const { flow, student } = ctx;
-  const orgLine = [student.organization.name, student.organization.address].filter(Boolean).join(", ");
+  const fullName = student.fio.trim();
+  const orgName = student.organization.name.trim();
+  const kind = flow.kind;
+  const num2 = (n) => P([tr(n, { size: SIZE_FIELD })], { indentLeft: 200 });
   const rows = [];
-  const field = (no, content, cap, minHeight = 360) => {
-    const cellChildren = [P(Array.isArray(content) ? content : [tr(content, { size: 24 })], { align: "left" })];
-    if (cap) cellChildren.push(caption(cap));
-    return row(
-      [
-        tc(700, [P([tr(no, { size: 24 })], { align: "center" })], { valign: "center" }),
-        tc(9060, cellChildren)
-      ],
-      { height: cap ? Math.max(minHeight, 480) : minHeight }
-    );
-  };
-  rows.push(field("1.", [tr(student.fio || "", { size: 24 })], "(\u0424\u0418\u041E \u043E\u0431\u0443\u0447\u0430\u044E\u0449\u0435\u0433\u043E\u0441\u044F)", 500));
-  rows.push(field("2.", `\u0413\u0440\u0443\u043F\u043F\u0430 ${flow.group || "__________"} \u041A\u0443\u0440\u0441 ${flow.course || "____"}`));
-  rows.push(field("3.", `\u0421\u043F\u0435\u0446\u0438\u0430\u043B\u044C\u043D\u043E\u0441\u0442\u044C/\u043F\u0440\u043E\u0444\u0435\u0441\u0441\u0438\u044F ${flow.specialtyCode} ${flow.specialtyName}`));
-  rows.push(
-    field(
-      "4.",
-      `\u041C\u0435\u0441\u0442\u043E \u043F\u0440\u043E\u0445\u043E\u0436\u0434\u0435\u043D\u0438\u044F \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438 (\u043E\u0431\u0440\u0430\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044C\u043D\u0430\u044F \u043E\u0440\u0433\u0430\u043D\u0438\u0437\u0430\u0446\u0438\u044F/ \u041E\u0440\u0433\u0430\u043D\u0438\u0437\u0430\u0446\u0438\u044F) ${orgLine || "________________________________"}`,
-      "(\u041D\u0430\u0438\u043C\u0435\u043D\u043E\u0432\u0430\u043D\u0438\u0435 \u043E\u0440\u0433\u0430\u043D\u0438\u0437\u0430\u0446\u0438\u0438, \u044E\u0440\u0438\u0434\u0438\u0447\u0435\u0441\u043A\u0438\u0439 \u0430\u0434\u0440\u0435\u0441)"
-    )
-  );
-  const kindPhrase = assignmentKindPhrase(flow.kind);
   rows.push(
     row(
       [
-        tc(700, [P([tr("5.", { size: 24 })], { align: "center" })], { valign: "center" }),
-        tc(9060, [
-          choiceParagraph("\u0412\u0438\u0434 \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438: ", kindPhrase.options, { size: 24 })
+        tc(766, [num2("1.")]),
+        tc(8542, [
+          P([
+            tr(fullName || blankLine(40), { size: SIZE_FIELD, underline: true }),
+            tr(underscoresFor(fullName), { size: SIZE_TABLE })
+          ])
         ])
       ],
-      { height: 420 }
+      { height: 319 }
     )
   );
-  rows.push(field("6.", `\u041D\u0430\u0438\u043C\u0435\u043D\u043E\u0432\u0430\u043D\u0438\u0435 \u043F\u0440\u043E\u0444\u0435\u0441\u0441\u0438\u043E\u043D\u0430\u043B\u044C\u043D\u043E\u0433\u043E \u043C\u043E\u0434\u0443\u043B\u044F ${flow.pmCode} ${flow.pmName}`));
-  rows.push(field("7.", `\u0422\u0435\u043C\u0430 \u0438\u043D\u0434\u0438\u0432\u0438\u0434\u0443\u0430\u043B\u044C\u043D\u043E\u0433\u043E \u0437\u0430\u0434\u0430\u043D\u0438\u044F: ${student.topic || ""}`));
-  rows.push(field("8.", `\u041A\u0440\u0430\u0442\u043A\u043E\u0435 \u0441\u043E\u0434\u0435\u0440\u0436\u0430\u043D\u0438\u0435: ${student.summary || ""}`));
-  rows.push(field("9.", `\u041F\u0435\u0440\u0438\u043E\u0434 \u043F\u0440\u043E\u0432\u0435\u0434\u0435\u043D\u0438\u044F \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438 ${periodDot(flow.periodFrom, flow.periodTo) || "\u0441 ____________ \u043F\u043E ____________"}`));
-  rows.push(field("10.", `\u041E\u0431\u044A\u0435\u043C \u0447\u0430\u0441\u043E\u0432 \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438 ${flow.hours || "____"} \u0447\u0430\u0441\u043E\u0432`));
-  rows.push(field("11.", "\u041A\u0430\u043B\u0435\u043D\u0434\u0430\u0440\u043D\u044B\u0439 \u043F\u043B\u0430\u043D \u043F\u0440\u043E\u0432\u0435\u0434\u0435\u043D\u0438\u044F \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438"));
-  const planCols = [700, 6460, 2600];
+  rows.push(
+    row(
+      [
+        tc(766, [P([tr("")])]),
+        tc(8542, [P([tr("(\u0424\u0418\u041E \u043E\u0431\u0443\u0447\u0430\u044E\u0449\u0435\u0433\u043E\u0441\u044F)", { size: SIZE_CAPTION })], { align: "center" })])
+      ],
+      { height: 191 }
+    )
+  );
+  rows.push(
+    row(
+      [
+        tc(766, [num2("2.")]),
+        tc(8542, [
+          P([
+            tr("\u0413\u0440\u0443\u043F\u043F\u0430 ", { size: SIZE_FIELD }),
+            tr(flow.group.trim() || "__________", { size: SIZE_FIELD, underline: true }),
+            tr(" \u041A\u0443\u0440\u0441 ", { size: SIZE_FIELD }),
+            tr(flow.course.trim() || "____", { size: SIZE_FIELD, underline: true }),
+            tr(" ", { size: SIZE_FIELD })
+          ])
+        ])
+      ],
+      { height: 321 }
+    )
+  );
+  const specVal = `${flow.specialtyCode} ${flow.specialtyName}`.trim();
+  rows.push(
+    row(
+      [
+        tc(766, [num2("3.")]),
+        tc(8542, [
+          P([
+            tr("\u0421\u043F\u0435\u0446\u0438\u0430\u043B\u044C\u043D\u043E\u0441\u0442\u044C/\u043F\u0440\u043E\u0444\u0435\u0441\u0441\u0438\u044F ", { size: SIZE_FIELD }),
+            tr(specVal || blankLine(50), { size: SIZE_FIELD, underline: true })
+          ])
+        ])
+      ],
+      { height: 321 }
+    )
+  );
+  rows.push(
+    row(
+      [
+        tc(766, [num2("4.")]),
+        tc(8542, [
+          P([tr("\u041C\u0435\u0441\u0442\u043E \u043F\u0440\u043E\u0445\u043E\u0436\u0434\u0435\u043D\u0438\u044F \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438 (\u043E\u0431\u0440\u0430\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044C\u043D\u0430\u044F \u043E\u0440\u0433\u0430\u043D\u0438\u0437\u0430\u0446\u0438\u044F/", { size: SIZE_FIELD })]),
+          P([
+            tr("\u041E\u0440\u0433\u0430\u043D\u0438\u0437\u0430\u0446\u0438\u044F) ", { size: SIZE_FIELD }),
+            tr(orgName || blankLine(45), { size: SIZE_FIELD, underline: true }),
+            tr(" ", { size: SIZE_FIELD })
+          ])
+        ])
+      ],
+      { height: 643 }
+    )
+  );
+  rows.push(
+    row([tc(766, [P([tr("")])]), tc(8542, [P([tr("")])])], { height: 308 })
+  );
+  rows.push(
+    row(
+      [
+        tc(766, [num2("5.")]),
+        tc(8542, [
+          P(
+            [
+              tr("\u0412\u0438\u0434 \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438 (", { size: SIZE_FIELD }),
+              tr("\u0443\u0447\u0435\u0431\u043D\u0430\u044F", { size: SIZE_FIELD, underline: kind === "\u0443\u0447\u0435\u0431\u043D\u0430\u044F" }),
+              tr("/ ", { size: SIZE_FIELD }),
+              tr("\u043F\u0440\u043E\u0438\u0437\u0432\u043E\u0434\u0441\u0442\u0432\u0435\u043D\u043D\u0430\u044F", { size: SIZE_FIELD, underline: kind === "\u043F\u0440\u043E\u0438\u0437\u0432\u043E\u0434\u0441\u0442\u0432\u0435\u043D\u043D\u0430\u044F" }),
+              tr("/ ", { size: SIZE_FIELD }),
+              tr("\u043F\u0440\u043E\u0438\u0437\u0432\u043E\u0434\u0441\u0442\u0432\u0435\u043D\u043D\u0430\u044F \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0430 (\u043F\u0440\u0435\u0434\u0434\u0438\u043F\u043B\u043E\u043C\u043D\u0430\u044F)", { size: SIZE_FIELD, underline: kind === "\u043F\u0440\u0435\u0434\u0434\u0438\u043F\u043B\u043E\u043C\u043D\u0430\u044F" })
+            ],
+            { align: "both" }
+          )
+        ])
+      ],
+      { height: 963 }
+    )
+  );
+  const pmVal = `${flow.pmCode} ${flow.pmName}`.trim();
+  rows.push(
+    row(
+      [
+        tc(766, [num2("6.")]),
+        tc(8542, [
+          P(
+            [
+              tr("\u041D\u0430\u0438\u043C\u0435\u043D\u043E\u0432\u0430\u043D\u0438\u0435 \u043F\u0440\u043E\u0444\u0435\u0441\u0441\u0438\u043E\u043D\u0430\u043B\u044C\u043D\u043E\u0433\u043E \u043C\u043E\u0434\u0443\u043B\u044F ", { size: SIZE_FIELD }),
+              tr(pmVal || blankLine(50), { size: SIZE_FIELD, underline: true })
+            ],
+            { align: "both" }
+          )
+        ])
+      ],
+      { height: 321 }
+    )
+  );
+  rows.push(
+    row(
+      [
+        tc(766, [num2("7.")]),
+        tc(8542, [
+          P(
+            [
+              tr("\u0422\u0435\u043C\u0430 \u0438\u043D\u0434\u0438\u0432\u0438\u0434\u0443\u0430\u043B\u044C\u043D\u043E\u0433\u043E \u0437\u0430\u0434\u0430\u043D\u0438\u044F: ", { size: SIZE_FIELD }),
+              tr(student.topic.trim() || blankLine(70), { size: SIZE_FIELD, underline: true })
+            ],
+            { align: "both" }
+          )
+        ])
+      ],
+      { height: 628 }
+    )
+  );
+  rows.push(
+    row(
+      [
+        tc(766, [num2("8.")]),
+        tc(8542, [
+          P(
+            [
+              tr("\u041A\u0440\u0430\u0442\u043A\u043E\u0435 \u0441\u043E\u0434\u0435\u0440\u0436\u0430\u043D\u0438\u0435: ", { size: SIZE_FIELD }),
+              tr(student.summary.trim() || blankLine(70), { size: SIZE_FIELD, underline: true })
+            ],
+            { align: "both" }
+          )
+        ])
+      ],
+      { height: 952 }
+    )
+  );
+  rows.push(
+    row(
+      [
+        tc(766, [num2("9.")]),
+        tc(8542, [
+          P([
+            tr("\u041F\u0435\u0440\u0438\u043E\u0434 \u043F\u0440\u043E\u0432\u0435\u0434\u0435\u043D\u0438\u044F \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438 ", { size: SIZE_FIELD }),
+            tr(periodDot(flow.periodFrom, flow.periodTo) || "\u0441 ____________ \u043F\u043E ____________", {
+              size: SIZE_FIELD,
+              underline: true
+            })
+          ])
+        ])
+      ],
+      { height: 319 }
+    )
+  );
+  rows.push(
+    row(
+      [
+        tc(766, [num2("10.")]),
+        tc(8542, [
+          P([
+            tr("\u041E\u0431\u044A\u0435\u043C \u0447\u0430\u0441\u043E\u0432 \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438 ", { size: SIZE_FIELD }),
+            tr(`${flow.hours || "____"} \u0447\u0430\u0441\u043E\u0432`, { size: SIZE_FIELD, underline: true })
+          ])
+        ])
+      ],
+      { height: 321 }
+    )
+  );
+  rows.push(
+    row(
+      [
+        tc(766, [num2("11.")]),
+        tc(8542, [P([tr("\u041A\u0430\u043B\u0435\u043D\u0434\u0430\u0440\u043D\u044B\u0439 \u043F\u043B\u0430\u043D \u043F\u0440\u043E\u0432\u0435\u0434\u0435\u043D\u0438\u044F \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438", { size: SIZE_FIELD })])])
+      ],
+      { height: 316 }
+    )
+  );
+  const mainTable = table([766, 8542], rows, { borders: false, align: "left" });
+  const planCols = [554, 5975, 2552];
   const planRows = [
     row(
       [
-        tc(planCols[0], [P([tr("\u2116 \u043F/\u043F", { size: 22, bold: true })], { align: "center" })], { valign: "center" }),
-        tc(planCols[1], [P([tr("\u0417\u0430\u0434\u0430\u043D\u0438\u0435 (\u0432\u0438\u0434 \u0434\u0435\u044F\u0442\u0435\u043B\u044C\u043D\u043E\u0441\u0442\u0438)", { size: 22, bold: true })], { align: "center" })], { valign: "center" }),
-        tc(planCols[2], [P([tr("\u041A\u0430\u043B\u0435\u043D\u0434\u0430\u0440\u043D\u044B\u0435 \u0441\u0440\u043E\u043A\u0438", { size: 22, bold: true })], { align: "center" })], { valign: "center" })
+        tc(planCols[0], [P([tr("\u2116 \u043F/\u043F", { size: SIZE_TABLE })], { align: "center" })], { valign: "center" }),
+        tc(planCols[1], [P([tr("\u0417\u0430\u0434\u0430\u043D\u0438\u0435 (\u0432\u0438\u0434 \u0434\u0435\u044F\u0442\u0435\u043B\u044C\u043D\u043E\u0441\u0442\u0438)", { size: SIZE_TABLE })], { align: "center" })], { valign: "center" }),
+        tc(planCols[2], [P([tr("\u041A\u0430\u043B\u0435\u043D\u0434\u0430\u0440\u043D\u044B\u0435 \u0441\u0440\u043E\u043A\u0438", { size: SIZE_TABLE })], { align: "center" })], { valign: "center" })
       ],
-      { header: true, height: 440 }
+      { header: true, height: 1345 }
     )
   ];
   const schedule = student.schedule.filter((s) => s.work.trim() || s.start || s.end);
@@ -14522,36 +14688,99 @@ function buildAssignmentDocument(ctx) {
     planRows.push(
       row(
         [
-          tc(planCols[0], [P([tr(String(i3 + 1), { size: 22 })], { align: "center" })]),
-          tc(planCols[1], [P([tr(item.work || "", { size: 22 })])]),
-          tc(planCols[2], [P([tr(fmtRange(item.start, item.end), { size: 22 })], { align: "center" })])
+          tc(planCols[0], [P([tr(String(i3 + 1), { size: SIZE_TABLE })], { indentLeft: 107 })]),
+          tc(planCols[1], [P([tr(item.work || "", { size: SIZE_TABLE })])]),
+          tc(planCols[2], [P([tr(fmtRange(item.start, item.end), { size: SIZE_TABLE })], { align: "center" })])
         ],
-        { height: 380 }
+        { height: 518 }
       )
     );
   });
+  const planTable = table(planCols, planRows, { borders: true, align: "left", indent: 412 });
+  const signChildren = [
+    P([tr("\u0421 \u043F\u0440\u043E\u0433\u0440\u0430\u043C\u043C\u043E\u0439 \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438 \u043E\u0437\u043D\u0430\u043A\u043E\u043C\u043B\u0435\u043D:", { size: SIZE_SIGN })], {
+      before: 200,
+      indentLeft: 402,
+      keepNext: true
+    }),
+    P(
+      [
+        tr("\u041E\u0431\u0443\u0447\u0430\u044E\u0449\u0438\u0439\u0441\u044F ", { size: SIZE_SIGN }),
+        tr(fullName || "____________________", { size: SIZE_SIGN, underline: true }),
+        tr(`  ${"_".repeat(22)}`, { size: SIZE_SIGN })
+      ],
+      { before: 100, indentLeft: 402, keepNext: true }
+    ),
+    P(
+      [
+        tr("\u0424\u0418\u041E", { size: 20 }),
+        tr(" ".repeat(46), { size: 20 }),
+        tr("\u043F\u043E\u0434\u043F\u0438\u0441\u044C", { size: 20 })
+      ],
+      { indentLeft: 2300 }
+    ),
+    P(
+      [
+        tr("\u0414\u0430\u0442\u0430 \u0441\u0434\u0430\u0447\u0438 \u043E\u0442\u0447\u0435\u0442\u0430 \u043F\u043E \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0435 ", { size: SIZE_SIGN }),
+        tr(fmtLong(flow.periodTo) || "\xAB____\xBB ______________ 20___ \u0433.", { size: SIZE_SIGN, underline: true })
+      ],
+      { before: 140, indentLeft: 402 }
+    ),
+    P(
+      [
+        tr("\u041E\u0442\u043C\u0435\u0442\u043A\u0430 \u043E \u0432\u044B\u043F\u043E\u043B\u043D\u0435\u043D\u0438\u0438: \u0437\u0430\u0434\u0430\u043D\u0438\u0435 ", { size: SIZE_SIGN }),
+        tr("\u0432\u044B\u043F\u043E\u043B\u043D\u0435\u043D\u043E", { size: SIZE_SIGN, underline: true }),
+        tr(" / \u043D\u0435 \u0432\u044B\u043F\u043E\u043B\u043D\u0435\u043D\u043E", { size: SIZE_SIGN })
+      ],
+      { before: 100, indentLeft: 402 }
+    ),
+    P([tr("\u0417\u0430\u043C\u0435\u0447\u0430\u043D\u0438\u044F \u0438 \u043F\u0440\u0435\u0434\u043B\u043E\u0436\u0435\u043D\u0438\u044F \u0440\u0443\u043A\u043E\u0432\u043E\u0434\u0438\u0442\u0435\u043B\u044F \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438:", { size: SIZE_SIGN })], {
+      before: 160,
+      indentLeft: 402,
+      keepNext: true
+    }),
+    P([tr("_".repeat(94), { size: SIZE_SIGN })], { before: 100, indentLeft: 402 }),
+    P([tr("_".repeat(94), { size: SIZE_SIGN })], { before: 40, indentLeft: 402 }),
+    P(
+      [
+        tr(
+          `\u0420\u0443\u043A\u043E\u0432\u043E\u0434\u0438\u0442\u0435\u043B\u044C \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438 \u043E\u0442 \u0413\u0411\u041F\u041E\u0423 \u041A\u0410\u0418\u0422 \u2116 20 ________________ /${flow.collegeSupervisor.trim() || "________________"}/`,
+          { size: SIZE_SIGN }
+        )
+      ],
+      { before: 160, indentLeft: 402 }
+    ),
+    P(
+      [
+        tr(
+          `\u0420\u0443\u043A\u043E\u0432\u043E\u0434\u0438\u0442\u0435\u043B\u044C \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438 \u043E\u0442 \u041E\u0440\u0433\u0430\u043D\u0438\u0437\u0430\u0446\u0438\u0438 ________________ /${student.organization.supervisor.trim() || "________________"}/`,
+          { size: SIZE_SIGN }
+        )
+      ],
+      { before: 80, indentLeft: 402 }
+    )
+  ];
   const children = [
     ...collegeHeader(),
-    P([tr("\u0418\u043D\u0434\u0438\u0432\u0438\u0434\u0443\u0430\u043B\u044C\u043D\u043E\u0435 \u0437\u0430\u0434\u0430\u043D\u0438\u0435 \u043D\u0430 \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0443", { size: 28 })], { align: "center", before: 100, after: 60 }),
-    choiceParagraph("\u041D\u0430 ", [
-      { text: "\u0443\u0447\u0435\u0431\u043D\u0443\u044E", selected: flow.kind === "\u0443\u0447\u0435\u0431\u043D\u0430\u044F" },
-      { text: "\u043F\u0440\u043E\u0438\u0437\u0432\u043E\u0434\u0441\u0442\u0432\u0435\u043D\u043D\u0443\u044E", selected: flow.kind === "\u043F\u0440\u043E\u0438\u0437\u0432\u043E\u0434\u0441\u0442\u0432\u0435\u043D\u043D\u0430\u044F" },
-      { text: "\u043F\u0440\u043E\u0438\u0437\u0432\u043E\u0434\u0441\u0442\u0432\u0435\u043D\u043D\u0443\u044E \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0443 (\u043F\u0440\u0435\u0434\u0434\u0438\u043F\u043B\u043E\u043C\u043D\u0443\u044E)", selected: flow.kind === "\u043F\u0440\u0435\u0434\u0434\u0438\u043F\u043B\u043E\u043C\u043D\u0430\u044F" }
-    ], { align: "center", after: 120 }),
-    table([700, 9060], rows),
-    P([tr("")], { before: 120 }),
-    table(planCols, planRows),
-    P([tr("\u0421 \u043F\u0440\u043E\u0433\u0440\u0430\u043C\u043C\u043E\u0439 \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438 \u043E\u0437\u043D\u0430\u043A\u043E\u043C\u043B\u0435\u043D:", { size: 24 })], { before: 240, keepNext: true }),
-    P([tr("\u041E\u0431\u0443\u0447\u0430\u044E\u0449\u0438\u0439\u0441\u044F ____________________ / ____________________", { size: 24 })], { before: 120, keepNext: true }),
-    caption("(\u0424\u0418\u041E, \u043F\u043E\u0434\u043F\u0438\u0441\u044C)"),
-    P([tr(`\u0414\u0430\u0442\u0430 \u0441\u0434\u0430\u0447\u0438 \u043E\u0442\u0447\u0435\u0442\u0430 \u043F\u043E \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0435 ${fmtLong(flow.periodTo)}`, { size: 24 })], { before: 140 }),
-    P([tr("\u041E\u0442\u043C\u0435\u0442\u043A\u0430 \u043E \u0432\u044B\u043F\u043E\u043B\u043D\u0435\u043D\u0438\u0438: \u0437\u0430\u0434\u0430\u043D\u0438\u0435 \u0432\u044B\u043F\u043E\u043B\u043D\u0435\u043D\u043E / \u043D\u0435 \u0432\u044B\u043F\u043E\u043B\u043D\u0435\u043D\u043E", { size: 24 })], { before: 100 }),
-    P([tr("\u0417\u0430\u043C\u0435\u0447\u0430\u043D\u0438\u044F \u0438 \u043F\u0440\u0435\u0434\u043B\u043E\u0436\u0435\u043D\u0438\u044F \u0440\u0443\u043A\u043E\u0432\u043E\u0434\u0438\u0442\u0435\u043B\u044F \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438:", { size: 24 })], { before: 160, keepNext: true }),
-    P([tr("________________________________________________________________________________", { size: 24 })], { before: 140 }),
-    signatureLine("\u0420\u0443\u043A\u043E\u0432\u043E\u0434\u0438\u0442\u0435\u043B\u044C \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438 \u043E\u0442 \u0413\u0411\u041F\u041E\u0423 \u041A\u0410\u0418\u0422 \u2116 20", flow.collegeSupervisor),
-    signatureLine("\u0420\u0443\u043A\u043E\u0432\u043E\u0434\u0438\u0442\u0435\u043B\u044C \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438 \u043E\u0442 \u041E\u0440\u0433\u0430\u043D\u0438\u0437\u0430\u0446\u0438\u0438", student.organization.supervisor)
+    P([tr("\u0418\u043D\u0434\u0438\u0432\u0438\u0434\u0443\u0430\u043B\u044C\u043D\u043E\u0435 \u0437\u0430\u0434\u0430\u043D\u0438\u0435 \u043D\u0430 \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0443", { size: 22 })], { align: "center", before: 100, after: 20 }),
+    P(
+      [
+        tr("\u041D\u0430 ", { size: 22 }),
+        tr("\u0443\u0447\u0435\u0431\u043D\u0443\u044E", { size: 22, underline: kind === "\u0443\u0447\u0435\u0431\u043D\u0430\u044F" }),
+        tr("/", { size: 22 }),
+        tr("\u043F\u0440\u043E\u0438\u0437\u0432\u043E\u0434\u0441\u0442\u0432\u0435\u043D\u043D\u0443\u044E \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0443", { size: 22, underline: kind === "\u043F\u0440\u043E\u0438\u0437\u0432\u043E\u0434\u0441\u0442\u0432\u0435\u043D\u043D\u0430\u044F" }),
+        tr("/", { size: 22 }),
+        tr(" ", { size: 22 }),
+        tr("\u043F\u0440\u043E\u0438\u0437\u0432\u043E\u0434\u0441\u0442\u0432\u0435\u043D\u043D\u0443\u044E \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0443 (\u043F\u0440\u0435\u0434\u0434\u0438\u043F\u043B\u043E\u043C\u043D\u0443\u044E)", { size: 22, underline: kind === "\u043F\u0440\u0435\u0434\u0434\u0438\u043F\u043B\u043E\u043C\u043D\u0430\u044F" })
+      ],
+      { align: "center", after: 120 }
+    ),
+    mainTable,
+    P([tr("")], { before: 80 }),
+    planTable,
+    ...signChildren
   ];
-  return newDocument([{ children }], `\u0418\u043D\u0434\u0438\u0432\u0438\u0434\u0443\u0430\u043B\u044C\u043D\u043E\u0435 \u0437\u0430\u0434\u0430\u043D\u0438\u0435 \u2014 ${student.fio}`);
+  return newDocument([{ children, margin: MARGIN_ASSIGN }], `\u0418\u043D\u0434\u0438\u0432\u0438\u0434\u0443\u0430\u043B\u044C\u043D\u043E\u0435 \u0437\u0430\u0434\u0430\u043D\u0438\u0435 \u2014 ${student.fio}`);
 }
 
 // src/core/docx/attestation.ts

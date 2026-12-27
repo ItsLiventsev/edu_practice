@@ -75,13 +75,15 @@ export function caption(text: string, size = 18): Paragraph {
   return P([tr(text, { size })], { align: 'center', before: 0, after: 40 });
 }
 
-/** Шапка колледжа из четырёх строк. */
-export function collegeHeader(size = 24): Paragraph[] {
+/** Шапка образовательной организации — как в образцах: три абзаца. */
+export function collegeHeader(): Paragraph[] {
   return [
-    P([tr('ДЕПАРТАМЕНТ ОБРАЗОВАНИЯ И НАУКИ ГОРОДА МОСКВЫ', { size })], { align: 'center' }),
-    P([tr('ГОСУДАРСТВЕННОЕ БЮДЖЕТНОЕ ПРОФЕССИОНАЛЬНОЕ ОБРАЗОВАТЕЛЬНОЕ УЧРЕЖДЕНИЕ ГОРОДА МОСКВЫ', { size })], { align: 'center' }),
-    P([tr('«КОЛЛЕДЖ АВТОМАТИЗАЦИИ И ИНФОРМАЦИОННЫХ', { size })], { align: 'center' }),
-    P([tr('ТЕХНОЛОГИЙ № 20»', { size })], { align: 'center', after: 80 }),
+    P(
+      [tr('ДЕПАРТАМЕНТ ОБРАЗОВАНИЯ И НАУКИ ГОРОДА МОСКВЫ ГОСУДАРСТВЕННОЕ БЮДЖЕТНОЕ ПРОФЕССИОНАЛЬНОЕ ОБРАЗОВАТЕЛЬНОЕ УЧРЕЖДЕНИЕ ГОРОДА МОСКВЫ', { size: 22 })],
+      { align: 'center', indentLeft: 762, indentRight: 988 },
+    ),
+    P([tr('«КОЛЛЕДЖ АВТОМАТИЗАЦИИ И ИНФОРМАЦИОННЫХ', { size: 28 })], { align: 'center' }),
+    P([tr('ТЕХНОЛОГИЙ № 20»', { size: 28 })], { align: 'center', after: 60 }),
   ];
 }
 
@@ -141,7 +143,7 @@ export function row(
 export function table(
   cols: number[],
   rows: TableRow[],
-  o: { borders?: boolean; align?: Align } = {},
+  o: { borders?: boolean; align?: Align; indent?: number } = {},
 ): Table {
   const width = cols.reduce((a, b) => a + b, 0);
   return new Table({
@@ -150,6 +152,7 @@ export function table(
     width: { size: width, type: 'dxa' },
     layout: 'fixed',
     alignment: o.align || 'center',
+    ...(o.indent ? { indent: { size: o.indent, type: 'dxa' } } : {}),
     borders: o.borders === false ? NO_BORDERS : TABLE_BORDERS,
     margins: { top: 40, bottom: 40, left: 80, right: 80 },
   });

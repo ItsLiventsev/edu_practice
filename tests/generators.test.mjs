@@ -187,6 +187,45 @@ test('DOCX: стресс-случай — длинное ФИО, 40 строк �
   }
 });
 
+test('Индивидуальное задание: формат по образцу (подчёркивания, подписи, таблицы)', async () => {
+  const state = makeState();
+  const st = state.students[0];
+  const xml = docText(await core.generateDocx('assignment', { flow: state.flow, student: st, role: 'teacher' }));
+  const plain = xml
+    .replace(/<[^>]+>/g, '')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&');
+  // подчёркнутые значения
+  assert.ok(/<w:u w:val="single"\/>/.test(xml), 'нет подчёркиваний значений');
+  // ФИО подчёркнуто и после него — нижнее подчёркивание
+  const fi = xml.indexOf('Маркин');
+  assert.ok(fi > -1);
+  const frag = xml.slice(fi, fi + 600);
+  assert.ok(/<w:u w:val="single"\/>/.test(xml.slice(Math.max(0, fi - 250), fi + 100)), 'ФИО не подчёркнуто');
+  assert.ok(/_{10,}/.test(frag), 'нет нижнего подчёркивания после ФИО');
+  // подпись под ФИО — отдельной строкой/ячейкой
+  assert.ok(plain.includes('(ФИО обучающегося)'));
+  assert.ok(plain.includes('Группа СА292 Курс 2'));
+  assert.ok(plain.includes('Специальность/профессия 09.02.06 Сетевое и системное администрирование'));
+  assert.ok(plain.includes('Вид практики (учебная/ производственная/ производственная практика (преддипломная)'));
+  assert.ok(plain.includes('Наименование профессионального модуля ПМ.01 Настройка сетевой инфраструктуры'));
+  assert.ok(plain.includes('Организация) '));
+  assert.ok(plain.includes('АНО "Астра Академия"'));
+  assert.ok(plain.includes('Период проведения практики с 01.12.2026 г. по 28.12.2026 г.'));
+  assert.ok(plain.includes('Объем часов практики 144 часов'));
+  assert.ok(plain.includes('С программой практики ознакомлен:'));
+  assert.ok(plain.includes('Обучающийся Маркин Матвей Игоревич'));
+  assert.ok(plain.includes('ФИО') && plain.includes('подпись'));
+  assert.ok(plain.includes('Руководитель практики от ГБПОУ КАИТ № 20'));
+  // порядок полей: 4 → 5 → … → 11
+  assert.ok(plain.indexOf('Организация)') < plain.indexOf('Вид практики (учебная/'));
+  // таблица полей без рамок, таблица плана — в рамке
+  assert.ok(/<w:tbl>/.test(xml));
+});
+
 test('XLSX: табель по организациям и месяцам', () => {
   const state = makeState();
   addSecondStudent(state);

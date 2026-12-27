@@ -1,4 +1,4 @@
-﻿import { useState } from 'preact/hooks';
+﻿import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import type { Characteristic, DiaryItem, Flow, Organization, PracticeKind, Role, ScheduleItem, StudentRecord } from '../core/types';
 import { getCompetenceSet } from '../core/competencies';
@@ -62,6 +62,71 @@ export function Field(props: {
 
 const text = (e: Event) => (e.currentTarget as HTMLInputElement).value;
 
+export const GRADE_OPTIONS: { value: number; label: string }[] = [
+  { value: 5, label: '5 (отл)' },
+  { value: 4, label: '4 (хор)' },
+  { value: 3, label: '3 (удовл)' },
+  { value: 2, label: '2 (неуд)' },
+];
+
+const CHAR_GRADE_OPTIONS = [
+  '5 (отл)',
+  '4 (хор)',
+  '3 (удовл)',
+  '2 (неуд)',
+  'отлично',
+  'хорошо',
+  'удовлетворительно',
+  'неудовлетворительно',
+  'зачтено',
+];
+
+function gradeWord(avg: number): string {
+  if (avg >= 4.5) return 'отл';
+  if (avg >= 3.5) return 'хор';
+  if (avg >= 2.5) return 'удовл';
+  return 'неуд';
+}
+
+/** Текстовое поле, которое растёт под содержимое и не показывает полосу прокрутки. */
+function AutoTextarea(props: {
+  value: string;
+  onInput: (v: string) => void;
+  placeholder?: string;
+  ariaLabel?: string;
+  max?: number;
+}) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const resize = () => {
+    const el = ref.current;
+    if (!el) return;
+    const limit = props.max || 260;
+    el.style.height = 'auto';
+    const full = el.scrollHeight;
+    const border = el.offsetHeight - el.clientHeight; // рамка при box-sizing: border-box
+    const h = Math.min(full, limit);
+    el.style.height = `${Math.max(h + border + 1, 42)}px`;
+    el.style.overflowY = full > limit ? 'auto' : 'hidden';
+  };
+  useEffect(() => {
+    resize();
+  }, [props.value]);
+  return (
+    <textarea
+      ref={ref}
+      class="input auto-grow"
+      rows={1}
+      value={props.value}
+      placeholder={props.placeholder}
+      aria-label={props.ariaLabel}
+      onInput={(e) => {
+        props.onInput((e.currentTarget as HTMLTextAreaElement).value);
+        resize();
+      }}
+    />
+  );
+}
+
 // ── календарный план ────────────────────────────────────────────────────────
 
 function ScheduleEditor(props: { flow: Flow; items: ScheduleItem[]; onChange: (items: ScheduleItem[]) => void }) {
@@ -89,13 +154,12 @@ function ScheduleEditor(props: { flow: Flow; items: ScheduleItem[]; onChange: (i
             {items.map((it, i) => (
               <tr key={it.id}>
                 <td class="num">{i + 1}</td>
-                <td>
-                  <textarea
-                    class="input"
-                    rows={1}
+                <td class="work">
+                  <AutoTextarea
                     value={it.work}
                     placeholder="Что делаем на этом этапе"
-                    onInput={(e) => patch(it.id, { work: (e.currentTarget as HTMLTextAreaElement).value })}
+                    ariaLabel={`Пункт ${i + 1}: задание`}
+                    onInput={(v) => patch(it.id, { work: v })}
                   />
                 </td>
                 <td class="date">
@@ -136,8 +200,12 @@ function ScheduleEditor(props: { flow: Flow; items: ScheduleItem[]; onChange: (i
         <button class="btn btn--soft btn--sm" type="button" onClick={() => onChange([...items, emptyScheduleItem()])}>
           <Icon name="plus" size={15} /> Добавить пункт
         </button>
-        {periodOk ? <span class="mini-note">Рабочих дней в периоде: {countWorkdays(flow.periodFrom, flow.periodTo)}.</span> : <span class="mini-note">Укажите период практики, чтобы распределить даты автоматически.</span>}
       </div>
+      <p class="table-hint">
+        {periodOk
+          ? `Рабочих дней в периоде: ${countWorkdays(flow.periodFrom, flow.periodTo)}. Даты и количество дней можно поправить вручную.`
+          : 'Укажите период практики, чтобы распределить даты по рабочим дням автоматически.'}
+      </p>
     </>
   );
 }
@@ -171,17 +239,27 @@ function DiaryEditor(props: { flow: Flow; items: DiaryItem[]; schedule: Schedule
                     <input class="input" type="date" value={it.end} aria-label="Дата окончания" onInput={(e) => patch(it.id, { end: text(e) })} />
                   </div>
                 </td>
-                <td>
-                  <textarea
-                    class="input"
-                    rows={1}
+                <td class="work">
+                  <AutoTextarea
                     value={it.work}
                     placeholder="Содержание работы"
-                    onInput={(e) => patch(it.id, { work: (e.currentTarget as HTMLTextAreaElement).value })}
+                    ariaLabel={`Запись ${i + 1}: содержание работы`}
+                    onInput={(v) => patch(it.id, { work: v })}
                   />
                 </td>
                 <td class="grade">
-                  <input class="input" value={it.grade} placeholder="5" aria-label="Оценка" onInput={(e) => patch(it.id, { grade: text(e) })} />
+                  <select
+                    class="input"
+                    value={it.grade}
+                    aria-label={`Оценка работы ${i + 1}`}
+                    onChange={(e) => patch(it.id, { grade: text(e) })}
+                  >
+                    <option value="">—</option>
+                    {GRADE_OPTIONS.map((g) => (
+                      <option value={g.label} key={g.label}>{g.label}</option>
+                    ))}
+                    {it.grade && !GRADE_OPTIONS.some((g) => g.label === it.grade) ? <option value={it.grade}>{it.grade}</option> : null}
+                  </select>
                 </td>
                 <td class="act">
                   <button class="row-del" type="button" aria-label="Удалить запись" onClick={() => onChange((s) => ({ diary: s.diary.filter((x) => x.id !== it.id) }))}>
@@ -205,8 +283,8 @@ function DiaryEditor(props: { flow: Flow; items: DiaryItem[]; schedule: Schedule
         <button class="btn btn--soft btn--sm" type="button" onClick={() => onChange((s) => ({ diary: [...s.diary, emptyDiaryItem()] }))}>
           <Icon name="plus" size={15} /> Добавить строку
         </button>
-        <span class="mini-note">Даты в дневнике можно поправить вручную.</span>
       </div>
+      <p class="table-hint">Даты в дневнике можно поправить вручную, а оценку выбрать из списка.</p>
     </>
   );
 }
@@ -225,10 +303,9 @@ function gradeSelect(value: number | null | undefined, onChange: (v: number | nu
       }}
     >
       <option value="">—</option>
-      <option value="5">5</option>
-      <option value="4">4</option>
-      <option value="3">3</option>
-      <option value="2">2</option>
+      {GRADE_OPTIONS.map((g) => (
+        <option value={String(g.value)} key={g.value}>{g.label}</option>
+      ))}
     </select>
   );
 }
@@ -251,8 +328,37 @@ export function GradesEditor(props: {
     if (typeof v === 'number' && Number.isFinite(v)) nums.push(v);
   }
   const avg = nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : null;
+  const [bulk, setBulk] = useState<number>(5);
+  const [bulkDone, setBulkDone] = useState(false);
+  const applyBulk = () => {
+    const pkMap: Record<string, number | null> = {};
+    for (const c of set.pk) pkMap[c.code] = bulk;
+    const okMap: Record<string, number | null> = {};
+    for (const c of set.ok) okMap[c.code] = bulk;
+    onChangePk(pkMap);
+    onChangeOk(okMap);
+    setBulkDone(true);
+    window.setTimeout(() => setBulkDone(false), 1600);
+  };
   return (
     <>
+      <div class="bulk-grade">
+        <span class="bulk-label">Оценка для всех компетенций</span>
+        <select
+          class="bulk-select"
+          value={bulk}
+          aria-label="Оценка для всех компетенций"
+          onChange={(e) => setBulk(Number(text(e)))}
+        >
+          {GRADE_OPTIONS.map((g) => (
+            <option value={g.value} key={g.value}>{g.label}</option>
+          ))}
+        </select>
+        <button class="btn btn--soft btn--sm" type="button" onClick={applyBulk}>
+          <Icon name={bulkDone ? 'check' : 'copy'} size={15} /> {bulkDone ? 'Проставлено' : 'Проставить всем'}
+        </button>
+        <span class="bulk-hint">Скопирует выбранную оценку во все ПК и ОК</span>
+      </div>
       {set.pk.length > 0 ? (
         <div class="grades-table">
           <div class="g-sub">Профессиональные компетенции</div>
@@ -287,7 +393,10 @@ export function GradesEditor(props: {
 
       <div class="avg-line">
         <span>Средний балл по {nums.length ? `${nums.length} оценкам` : 'выставленным оценкам'}</span>
-        <b>{avg == null ? '—' : (Math.round(avg * 100) / 100).toFixed(2).replace('.', ',').replace(/,00$/, '')}</b>
+        <b>
+          {avg == null ? '—' : (Math.round(avg * 100) / 100).toFixed(2).replace('.', ',').replace(/,00$/, '')}
+          {avg != null ? <em>{gradeWord(avg)}</em> : null}
+        </b>
       </div>
     </>
   );
@@ -326,8 +435,14 @@ function CharacteristicEditor(props: { flow: Flow; value: Characteristic; onChan
             <option value="not">не выполнил(а)</option>
           </select>
         </Field>
-        <Field label="Оценка" hint="Например: отлично, хорошо, 5">
-          <input class="input" list="grade-opts" value={value.grade} placeholder="отлично" onInput={(e) => onChange({ grade: text(e) })} />
+        <Field label="Оценка">
+          <select class="input" value={value.grade} onChange={(e) => onChange({ grade: text(e) })}>
+            <option value="">—</option>
+            {CHAR_GRADE_OPTIONS.map((g) => (
+              <option value={g} key={g}>{g}</option>
+            ))}
+            {value.grade && !CHAR_GRADE_OPTIONS.includes(value.grade) ? <option value={value.grade}>{value.grade}</option> : null}
+          </select>
         </Field>
         <Field label="Замечания по трудовой дисциплине">
           <select class="input" value={value.disciplineRemark ? 'has' : 'none'} onChange={(e) => onChange({ disciplineRemark: text(e) === 'has' })}>
@@ -348,16 +463,6 @@ function CharacteristicEditor(props: { flow: Flow; value: Characteristic; onChan
       <Field label="Особые показатели и характеристики" hint="Свободный текст; пустая строка разделяет абзацы." class="field-top">
         <textarea class="input" rows={4} value={value.special} placeholder="Выполняет задания вовремя, ответственный." onInput={(e) => onChange({ special: (e.currentTarget as HTMLTextAreaElement).value })} />
       </Field>
-      <datalist id="grade-opts">
-        <option value="отлично" />
-        <option value="хорошо" />
-        <option value="удовлетворительно" />
-        <option value="неудовлетворительно" />
-        <option value="зачтено" />
-        <option value="5 (отлично)" />
-        <option value="4 (хорошо)" />
-        <option value="3 (удовлетворительно)" />
-      </datalist>
     </>
   );
 }
@@ -473,6 +578,7 @@ export function StudentEditor(props: {
     <div class="student-editor">
       <SectionCard
         no={no(1)}
+        id="sec-person"
         title="Обучающийся"
         desc="ФИО и место прохождения практики — из этих полей собираются шапки всех документов."
       >
@@ -497,6 +603,7 @@ export function StudentEditor(props: {
 
       <SectionCard
         no={no(2)}
+        id="sec-assignment"
         title="Индивидуальное задание"
         desc="Тема, краткое содержание и календарный план. Даты можно распределить по рабочим дням автоматически."
       >
@@ -514,6 +621,7 @@ export function StudentEditor(props: {
 
       <SectionCard
         no={no(3)}
+        id="sec-diary"
         title="Дневник практики"
         desc="Работы по датам и оценка. Кнопка «Собрать из задания» переносит пункты календарного плана."
       >
@@ -527,6 +635,7 @@ export function StudentEditor(props: {
 
       <SectionCard
         no={no(4)}
+        id="sec-attestation"
         title="Аттестационный лист"
         desc="Оценки профессиональных и общих компетенций от 2 до 5. Средний балл считается автоматически."
       >
@@ -547,6 +656,7 @@ export function StudentEditor(props: {
 
       <SectionCard
         no={no(5)}
+        id="sec-characteristic"
         title="Характеристика"
         desc="Выходы и пропуски, оценка, замечания и особые показатели."
       >

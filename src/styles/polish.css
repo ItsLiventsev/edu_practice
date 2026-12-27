@@ -1,0 +1,205 @@
+/* ── единые отступы, размеры и дружелюбный вид ─────────────────────────── */
+.scroller { scroll-behavior: auto; }
+:root {
+  --gap-card: 20px;
+  --gap-grid: 16px 18px;
+  --pad-card: 24px 26px;
+}
+
+.layout { grid-template-columns: minmax(0, 1fr) 316px; gap: 26px; }
+.main-col { gap: var(--gap-card); }
+.student-editor { gap: var(--gap-card); }
+.panel { border-radius: 20px; }
+.panel-pad { padding: var(--pad-card); }
+.sec-card { padding: var(--pad-card); }
+.sec-head { gap: 12px; }
+.sec-toggle { gap: 12px; }
+.step-no {
+  width: 28px; height: 28px; flex: none; display: grid; place-items: center;
+  border-radius: 9px; background: var(--sunk); color: var(--ink-2);
+  font-family: var(--mono); font-size: 10.5px; font-weight: 600; letter-spacing: 0;
+  padding: 0; margin-top: 1px;
+}
+.sec-title { font-size: 1.2rem; }
+.sec-desc { font-size: 13.5px; line-height: 1.5; margin-top: 2px; }
+.sec-body { padding-top: 18px; gap: 16px; }
+
+.subhead { margin: 24px 0 12px; font-size: 11.5px; letter-spacing: .045em; }
+.subhead:first-child { margin-top: 0; }
+.grid-2, .grid-3, .grid-4 { gap: var(--gap-grid); }
+.field { gap: 6px; }
+.field > label, .field > .label { font-size: 13.5px; color: var(--ink-2); line-height: 1.35; }
+.field .hint { font-size: 12px; line-height: 1.45; }
+.field-error { margin-top: 1px; }
+
+.input, select.input, textarea.input {
+  min-height: 44px; padding: 10px 12px; border-radius: 12px;
+  font-size: 14.5px; line-height: 1.45;
+}
+select.input { padding-right: 30px; }
+textarea.input { min-height: 96px; }
+.input--sm { min-height: 38px; padding: 7px 10px; font-size: 13.5px; border-radius: 10px; }
+.auto-grow { resize: none; }
+
+.check-toggle { padding: 14px 16px; border-radius: 14px; gap: 12px; margin-top: 6px; }
+.check-toggle b { font-size: 14px; }
+
+.table-actions { gap: 10px; margin-top: 12px; align-items: center; }
+.table-hint { margin: 10px 0 0; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+.btn { font-size: 14.5px; border-radius: 14px; padding: 10px 18px; gap: 9px; }
+.btn--sm { min-height: 38px; padding: 8px 14px; font-size: 13.5px; border-radius: 11px; }
+.btn--soft:hover { border-color: var(--ink-2); background: var(--panel); }
+
+/* таблицы-редакторы: ровные колонки, авторастущие поля */
+.table-wrap { border-radius: 16px; }
+table.ed { min-width: 620px; border-collapse: collapse; }
+table.ed th {
+  padding: 11px 10px; font-size: 11.5px; letter-spacing: .03em; color: var(--ink-2);
+  background: var(--sunk); border-bottom: 1px solid var(--line);
+}
+table.ed td { padding: 9px 8px; vertical-align: middle; border-bottom: 1px solid var(--line); }
+table.ed tr:last-child td { border-bottom: 0; }
+table.ed tr:hover td { background: color-mix(in srgb, var(--ink) 2.5%, transparent); }
+table.ed td.num { width: 44px; padding: 0 4px 0 10px; text-align: center; vertical-align: middle; font-size: 12px; }
+table.ed td.act { width: 48px; text-align: center; padding-right: 8px; }
+table.ed .input { min-height: 42px; padding: 9px 10px; font-size: 13.5px; border-radius: 10px; }
+table.ed textarea.input { min-height: 42px; height: 42px; line-height: 1.45; resize: none; overflow-y: hidden; display: block; }
+table.ed td.date { width: 306px; min-width: 296px; }
+.date-short { gap: 8px; }
+.date-short .input { font-size: 12.5px; padding: 9px 8px; min-width: 0; }
+table.ed td.days { width: 92px; }
+table.ed td.days .input { text-align: center; padding-left: 4px; padding-right: 4px; }
+table.ed td.grade { width: 122px; }
+table.ed td.grade select { width: 100%; }
+.row-del {
+  width: 36px; height: 36px; border-radius: 10px; border: 1px solid transparent;
+  transition: background-color .15s var(--ease-out), color .15s, border-color .15s;
+}
+.row-del:hover {
+  background: var(--clay-soft); color: var(--clay);
+  border-color: color-mix(in srgb, var(--clay) 24%, var(--line));
+}
+.ed-empty { padding: 24px 14px; text-align: center; color: var(--muted); font-size: 13.5px; }
+
+/* оценки */
+.bulk-grade {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px;
+  background: var(--panel); margin-bottom: 16px;
+}
+.bulk-label { font-size: 13.5px; font-weight: 600; color: var(--ink-2); }
+.bulk-select {
+  width: 136px; min-height: 40px; border: 1px solid var(--control-line);
+  border-radius: 10px; background: var(--surface); padding: 6px 10px;
+  font-size: 13.5px; font-weight: 600;
+}
+.bulk-grade .btn { margin-left: 2px; }
+.bulk-hint { font-size: 12px; color: var(--muted); margin-left: auto; }
+.grades-table { border-radius: 16px; }
+.grades-table .g-sub { padding: 10px 14px; font-size: 11.5px; letter-spacing: .035em; color: var(--ink-2); }
+.grades-table .g-row { grid-template-columns: minmax(0, 1fr) 120px; gap: 16px; padding: 11px 14px; }
+.grades-table .g-row--head { padding: 8px 14px; font-size: 10.5px; letter-spacing: .04em; }
+.grades-table .g-row .g-text { font-size: 13.5px; line-height: 1.45; }
+.grades-table select {
+  width: 120px; min-height: 40px; padding: 6px 8px; border-radius: 10px;
+  font-size: 13.5px; font-weight: 600;
+}
+.avg-line { padding: 12px 14px; border-radius: 14px; margin-top: 12px; margin-bottom: 2px; }
+.avg-line b { display: inline-flex; align-items: baseline; gap: 6px; font-size: 1.25rem; }
+.avg-line b em {
+  font-style: normal; font-family: var(--font); font-size: 12.5px;
+  font-weight: 600; color: var(--muted);
+}
+
+/* навигация по разделам */
+.page-nav {
+  display: flex; flex-wrap: wrap; gap: 8px; overflow: visible; padding: 2px 2px 12px;
+  margin-bottom: 4px;
+}
+.page-nav::-webkit-scrollbar { display: none; }
+.page-nav-chip {
+  display: inline-flex; align-items: center; min-height: 36px; padding: 7px 13px;
+  border-radius: 999px; border: 1px solid var(--line); background: var(--surface);
+  font-size: 13px; font-weight: 500; color: var(--ink-2); white-space: nowrap;
+  transition: border-color .15s var(--ease-out), background-color .15s, color .15s, transform .15s;
+}
+.page-nav-chip:hover {
+  border-color: var(--ink-2); background: var(--sunk); color: var(--ink);
+  transform: translateY(-1px);
+}
+.sec-card, .student-editor, .student-bar { scroll-margin-top: 18px; }
+
+/* панель пакета */
+.package-panel {
+  padding: 22px 22px 20px; background: var(--panel);
+  border-color: transparent; box-shadow: none;
+}
+.package-head { margin-bottom: 6px; }
+.package-head .side-title { font-size: 1.1rem; margin-top: 6px; }
+.package-head .side-sub { margin-top: 6px; line-height: 1.5; }
+.flow-stats { gap: 8px; margin: 12px 0 14px; }
+.flow-stat { padding: 10px 4px; border-radius: 12px; }
+.check-item { padding: 10px 2px; gap: 11px; font-size: 13.5px; align-items: flex-start; }
+.check-item .dot { width: 20px; height: 20px; margin-top: 1px; font-size: 11px; font-weight: 700; }
+.check-item .check-label small { font-size: 11.5px; line-height: 1.4; margin-top: 2px; }
+.side-actions { gap: 10px; margin-top: 16px; }
+.side-actions .btn { min-height: 46px; }
+.package-panel .divider { margin: 18px 0 14px; }
+.side-docs-title { margin-bottom: 4px; }
+.side-doc-list { gap: 8px; margin-top: 10px; }
+.doc-line {
+  padding: 10px 12px; min-height: 46px; border-radius: 12px; gap: 10px;
+  transition: border-color .15s var(--ease-out), background-color .15s, transform .15s;
+}
+.doc-line:hover { border-color: var(--ink-2); background: var(--surface); transform: translateY(-1px); }
+.package-json { margin-top: 12px; min-height: 40px; }
+.side-footnote { margin-top: 10px; }
+
+/* шапка страницы */
+.page-inner { width: min(100% - clamp(20px, 2.8vw, 44px), 1380px); padding: 28px 0 76px; }
+.page-head { gap: 16px; margin-bottom: 16px; }
+.page-title-wrap { gap: 5px; }
+.page-meta { line-height: 1.5; }
+.page-head-actions { padding-top: 8px; gap: 8px; }
+.page-icon { width: 50px; height: 50px; border-radius: 15px; }
+
+/* студенты */
+.roster-tools { gap: 10px; margin-bottom: 14px; }
+.roster-search { height: 40px; border-radius: 11px; }
+.roster-scroll { gap: 8px; padding: 2px 4px 2px 0; }
+.roster-row { border-radius: 13px; padding: 4px 8px 4px 4px; min-height: 58px; }
+.roster-main { padding: 8px 10px; gap: 12px; }
+.roster-main .r-fio { font-size: 14.5px; }
+.student-bar { padding: 8px 10px; gap: 8px; border-radius: 16px; margin-top: 2px; }
+.student-select { min-height: 40px; }
+
+/* сайдбар */
+.side-scroll { padding: 6px 10px 14px; }
+.side-sec { margin-top: 12px; }
+.tnode-main { min-height: 38px; padding: 8px 6px 8px 9px; }
+.side-btn { min-height: 38px; padding: 8px 9px; }
+.side-search { margin: 4px 10px 8px; height: 38px; }
+.side-label { height: 32px; }
+
+@media (min-width: 921px) {
+  .sidebar { width: 252px; }
+  .app-shell.side-hidden .sidebar.is-peek-open { width: 252px; }
+}
+
+/* на ноутбуках формы получают всю ширину, панель пакета уходит вниз */
+@media (max-width: 1400px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  .side-col { position: static; }
+}
+
+@media (max-width: 640px) {
+  :root { --pad-card: 18px 16px; }
+  .page-inner { padding-top: 18px; }
+  .page-head { gap: 12px; margin-bottom: 12px; }
+  .page-head-actions { width: 100%; padding-top: 0; }
+  .grid-2, .grid-3, .grid-4 { gap: 14px; }
+  .bulk-grade { gap: 8px; }
+  .bulk-grade .btn { margin-left: 0; }
+  .bulk-hint { margin-left: 0; width: 100%; }
+  .package-panel { padding: 18px 16px; }
+}
