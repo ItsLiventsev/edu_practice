@@ -68,23 +68,14 @@ export function Sidebar(props: SidebarProps) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      const typing = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable);
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p') {
-        e.preventDefault();
-        searchRef.current?.focus();
-        searchRef.current?.select();
-      } else if ((e.ctrlKey || e.metaKey) && e.key === '\\') {
-        e.preventDefault();
-        props.onToggleCollapsed();
-      } else if (!typing && e.key === 'Escape') {
+      if (e.key === 'Escape') {
         setMenu(null);
         setNewMenu(false);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [props.onToggleCollapsed]);
+  }, []);
 
   useEffect(() => {
     if (!menu && !newMenu) return;
@@ -115,8 +106,14 @@ export function Sidebar(props: SidebarProps) {
     setNewMenu(true);
   };
 
-  const fileRow = (f: ProjectState, opts: { showPin?: boolean } = {}) => {
+  const statusDot = (f: ProjectState) => {
     const st = summarizeFile(f);
+    const cls = st.errors > 0 ? 'dot-err' : st.warns > 0 ? 'dot-warn' : 'dot-ok';
+    const title = st.errors > 0 ? 'Есть ошибки в обязательных полях' : st.warns > 0 ? 'Есть заметки — можно заполнить' : 'Всё готово';
+    return <span class={cls} title={title} aria-label={title} />;
+  };
+
+  const fileRow = (f: ProjectState, opts: { showPin?: boolean } = {}) => {
     const isActive = f.flow.id === activeId;
     return (
       <div class={`tnode file-row${isActive ? ' on' : ''}`} key={f.flow.id}>
@@ -130,7 +127,7 @@ export function Sidebar(props: SidebarProps) {
             <Icon name={f.role === 'teacher' ? 'users' : 'doc'} size={16} />
           </span>
           <span class="tt">{f.flow.title || 'Без названия'}</span>
-          {st.errors > 0 ? <span class="dot-err" title="Есть незаполненные обязательные поля" /> : null}
+          {statusDot(f)}
           {isActive ? <span class="dot-active" aria-hidden="true" /> : null}
         </button>
         <span class="ta">
@@ -252,7 +249,7 @@ export function Sidebar(props: SidebarProps) {
             ref={searchRef}
             type="search"
             value={query}
-            placeholder="Поиск по файлам (Ctrl+P)"
+            placeholder="Поиск по файлам (Ctrl+K)"
             aria-label="Поиск по файлам"
             onInput={(e) => setQuery((e.currentTarget as HTMLInputElement).value)}
           />
@@ -308,6 +305,7 @@ export function Sidebar(props: SidebarProps) {
                         >
                           <span class="si"><Icon name={f.role === 'teacher' ? 'users' : 'doc'} size={15} /></span>
                           <span class="sb-txt">{f.flow.title || 'Без названия'}</span>
+                          {statusDot(f)}
                         </button>
                       ))}
                     </div>,

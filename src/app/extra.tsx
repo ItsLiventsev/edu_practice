@@ -215,7 +215,7 @@ export function SummaryContent(props: {
                   <tr key={r.st.id}>
                     <td class="doc-center">{i + 1}</td>
                     <td>{r.st.fio || 'Без ФИО'}</td>
-                    <td class="doc-center">{statusTxt(r.status)}</td>
+                    <td class="doc-center"><span class={`sum-status sum-status--${r.status === 'ok' ? 'ok' : r.status === 'warn' ? 'warn' : 'err'}`}>{statusTxt(r.status)}</span></td>
                     <td class="doc-center">{mark(r.hasAssignment)}</td>
                     <td class="doc-center">{mark(r.hasDiary)}</td>
                     <td class="doc-center">{mark(r.hasAtt)}</td>

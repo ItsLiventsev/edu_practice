@@ -6,7 +6,8 @@ import { getCompetenceSet } from '../core/competencies';
 import { countWorkdays, fmtRange, isHoliday, isWeekend, monthTitle, monthsBetween, periodDot, weekdayLong, weekdayShort } from '../core/dates';
 import { gradeHint } from '../core/grades';
 import { diaryFromSchedule, distributeSchedule, emptyDiaryItem, emptyScheduleItem } from '../core/plan';
-import { attendanceInfo, tabyelRowTotal, tabyelStudentRow } from '../core/xlsx/tabyel';
+import { applyImportedTabyel, attendanceInfo, parseTabyelRows, tabyelRowTotal, tabyelStudentRow, type TabyelImportSheet } from '../core/xlsx/tabyel';
+import { readXlsxSheets } from '../core/xlsx/reader';
 import { validateFlow, validateStudent } from '../core/validate';
 import { Icon } from './icons';
 
@@ -189,7 +190,7 @@ function ScheduleEditor(props: { flow: Flow; items: ScheduleItem[]; onChange: (i
   };
   return (
     <>
-      <div class="table-wrap">
+      <div class="table-wrap" data-vfield="schedule">
         <table class="ed">
           <thead>
             <tr>
@@ -295,7 +296,7 @@ function DiaryEditor(props: { flow: Flow; items: DiaryItem[]; schedule: Schedule
           <span class="bulk-hint">Скопирует выбранную оценку во все {items.length} записей дневника</span>
         </div>
       ) : null}
-      <div class="table-wrap">
+      <div class="table-wrap" data-vfield="diary">
         <table class="ed">
           <thead>
             <tr>
@@ -375,13 +376,15 @@ function TabyelEditor(props: {
   students?: StudentRecord[];
   onChange: (patch: Partial<StudentRecord>) => void;
   onStudents?: (updater: (students: StudentRecord[]) => StudentRecord[]) => void;
-  onToast?: (text: string) => void;
+  onToast?: (text: string, kind?: 'error') => void;
 }) {
   const { flow, student, students, onChange, onStudents, onToast } = props;
   const months = useMemo(() => monthsBetween(flow.periodFrom, flow.periodTo), [flow.periodFrom, flow.periodTo]);
   const [sel, setSel] = useState(0);
   const [massDay, setMassDay] = useState('');
   const [copyTo, setCopyTo] = useState('');
+  const [importBusy, setImportBusy] = useState(false);
+  const xlsxInputRef = useRef<HTMLInputElement>(null);
   const idx = Math.min(sel, Math.max(0, months.length - 1));
   const month = months[idx];
 
@@ -463,6 +466,41 @@ function TabyelEditor(props: {
     onStudents((list) => list.map((s) => (s.id === copyTo ? { ...s, tabyelMarks: { ...src }, updatedAt: Date.now() } : s)));
     onToast?.('Табель скопирован выбранному студенту');
     setCopyTo('');
+  };
+  const importTabyelXlsx = async (file: File) => {
+    try {
+      setImportBusy(true);
+      const rawSheets = readXlsxSheets(new Uint8Array(await file.arrayBuffer()));
+      const parsed = rawSheets.map((rows) => parseTabyelRows(rows)).filter(Boolean) as TabyelImportSheet[];
+      if (!parsed.length) {
+        onToast?.('В файле не найден табель: нужен лист с шапкой «Фамилия Имя Отчество» и колонками дней 1–31', 'error');
+        return;
+      }
+      const targets = students && students.length ? students : [student];
+      const res = applyImportedTabyel(flow, targets, parsed);
+      if (!res.matchedStudents) {
+        onToast?.(
+          res.unmatched.length
+            ? `Не найдено совпадений по ФИО: ${res.unmatched.slice(0, 3).join(', ')}`
+            : 'В файле не найдено строк студентов',
+          'error',
+        );
+        return;
+      }
+      if (onStudents && targets.length > 1) {
+        const map = new Map(res.updates.map((u) => [u.studentId, u.marks]));
+        onStudents((list) => list.map((s) => (map.has(s.id) ? { ...s, tabyelMarks: { ...map.get(s.id)! }, updatedAt: Date.now() } : s)));
+      } else {
+        const upd = res.updates.find((u) => u.studentId === student.id) || res.updates[0];
+        if (upd) onChange({ tabyelMarks: { ...upd.marks } });
+      }
+      const tail = res.unmatched.length ? `; не найдены: ${res.unmatched.length}` : '';
+      onToast?.(`Табель импортирован: студентов — ${res.matchedStudents}, изменено дней — ${res.changedDays}${tail}`);
+    } catch {
+      onToast?.('Не удалось прочитать XLSX-файл табеля', 'error');
+    } finally {
+      setImportBusy(false);
+    }
   };
 
   const markOptions = TAYBEL_MARKS.map((mk) => (
@@ -612,12 +650,32 @@ function TabyelEditor(props: {
         ))}
       </div>
 
+      <input
+        ref={xlsxInputRef}
+        type="file"
+        accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        style={{ display: 'none' }}
+        onChange={(e) => {
+          const f = (e.currentTarget as HTMLInputElement).files?.[0];
+          if (f) importTabyelXlsx(f);
+          (e.currentTarget as HTMLInputElement).value = '';
+        }}
+      />
       <div class="table-actions">
         <button class="btn btn--soft btn--sm" type="button" onClick={resetMonth} title="Вернуть автоматические отметки X по рабочим дням">
           <Icon name="refresh" size={15} /> Как в календаре
         </button>
         <button class="btn btn--soft btn--sm" type="button" onClick={emptyMonth} title="Снять все отметки за выбранный месяц">
           <Icon name="x" size={15} /> Очистить месяц
+        </button>
+        <button
+          class="btn btn--soft btn--sm"
+          type="button"
+          disabled={importBusy}
+          onClick={() => xlsxInputRef.current?.click()}
+          title="Загрузить отметки из выгруженного XLSX табеля (по ФИО и дням месяца)"
+        >
+          <Icon name="upload" size={15} /> {importBusy ? 'Импорт…' : 'Импорт из XLSX'}
         </button>
         <span class="mini-note tabyel-manual">
           {manualCount ? `Ручных отметок: ${manualCount}` : 'Пока по календарю: рабочие дни — X'}
@@ -683,7 +741,7 @@ export function GradesEditor(props: {
     window.setTimeout(() => setBulkDone(false), 1600);
   };
   return (
-    <>
+    <div data-vfield="grades">
       <div class="bulk-grade">
         <span class="bulk-label">Оценка для всех компетенций</span>
         <select
@@ -740,7 +798,7 @@ export function GradesEditor(props: {
           {avg != null ? <em>{gradeWord(avg)}</em> : null}
         </b>
       </div>
-    </>
+    </div>
   );
 }
 
@@ -757,6 +815,7 @@ function CharacteristicEditor(props: { flow: Flow; student: StudentRecord; value
         <Field label="Выходов на практику" hint={att.hasManual ? `По табелю: ${att.tabyel} дн.` : `Авто: ${autoDays} раб. дн.`}>
           <input
             class="input"
+            data-vfield="attendDays"
             type="number"
             min={0}
             placeholder={String(autoDays)}
@@ -768,10 +827,10 @@ function CharacteristicEditor(props: { flow: Flow; student: StudentRecord; value
           />
         </Field>
         <Field label="Пропущено дней">
-          <input class="input" type="number" min={0} value={value.missedDays} onInput={(e) => onChange({ missedDays: Math.max(0, Number(text(e)) || 0) })} />
+          <input class="input" data-vfield="missedDays" type="number" min={0} value={value.missedDays} onInput={(e) => onChange({ missedDays: Math.max(0, Number(text(e)) || 0) })} />
         </Field>
         <Field label="Без уважительной причины" hint="Из числа пропущенных дней.">
-          <input class="input" type="number" min={0} value={value.missedDisrespect} onInput={(e) => onChange({ missedDisrespect: Math.max(0, Number(text(e)) || 0) })} />
+          <input class="input" data-vfield="missedDisrespect" type="number" min={0} value={value.missedDisrespect} onInput={(e) => onChange({ missedDisrespect: Math.max(0, Number(text(e)) || 0) })} />
         </Field>
       </div>
       {att.mismatch ? (
@@ -789,13 +848,13 @@ function CharacteristicEditor(props: { flow: Flow; student: StudentRecord; value
       ) : null}
       <div class="grid-2">
         <Field label="Программа практики">
-          <select class="input" value={value.programDone ? 'done' : 'not'} onChange={(e) => onChange({ programDone: text(e) === 'done' })}>
+          <select class="input" data-vfield="programDone" value={value.programDone ? 'done' : 'not'} onChange={(e) => onChange({ programDone: text(e) === 'done' })}>
             <option value="done">выполнил(а) полностью</option>
             <option value="not">не выполнил(а)</option>
           </select>
         </Field>
         <Field label="Оценка">
-          <select class="input" value={value.grade} onChange={(e) => onChange({ grade: text(e) })}>
+          <select class="input" data-vfield="grade" value={value.grade} onChange={(e) => onChange({ grade: text(e) })}>
             <option value="">—</option>
             {CHAR_GRADE_OPTIONS.map((g) => (
               <option value={g} key={g}>{g}</option>
@@ -804,19 +863,19 @@ function CharacteristicEditor(props: { flow: Flow; student: StudentRecord; value
           </select>
         </Field>
         <Field label="Замечания по трудовой дисциплине">
-          <select class="input" value={value.disciplineRemark ? 'has' : 'none'} onChange={(e) => onChange({ disciplineRemark: text(e) === 'has' })}>
+          <select class="input" data-vfield="disciplineRemark" value={value.disciplineRemark ? 'has' : 'none'} onChange={(e) => onChange({ disciplineRemark: text(e) === 'has' })}>
             <option value="none">не имеет</option>
             <option value="has">имеет</option>
           </select>
         </Field>
         <Field label="Замечания по технике безопасности">
-          <select class="input" value={value.safetyRemark ? 'has' : 'none'} onChange={(e) => onChange({ safetyRemark: text(e) === 'has' })}>
+          <select class="input" data-vfield="safetyRemark" value={value.safetyRemark ? 'has' : 'none'} onChange={(e) => onChange({ safetyRemark: text(e) === 'has' })}>
             <option value="none">не имеет</option>
             <option value="has">имеет</option>
           </select>
         </Field>
         <Field label="Поощрения, высказывания" class="span-2">
-          <input class="input" value={value.incentives} placeholder="например, благодарность за ответственное отношение" onInput={(e) => onChange({ incentives: text(e) })} />
+          <input class="input" data-vfield="incentives" value={value.incentives} placeholder="например, благодарность за ответственное отношение" onInput={(e) => onChange({ incentives: text(e) })} />
         </Field>
       </div>
       {gh ? (
@@ -835,7 +894,7 @@ function CharacteristicEditor(props: { flow: Flow; student: StudentRecord; value
         </div>
       ) : null}
       <Field label="Особые показатели и характеристики" hint="Свободный текст; пустая строка разделяет абзацы." class="field-top">
-        <textarea class="input" rows={4} value={value.special} placeholder="Выполняет задания вовремя, ответственный." onInput={(e) => onChange({ special: (e.currentTarget as HTMLTextAreaElement).value })} />
+        <textarea class="input" data-vfield="special" rows={4} value={value.special} placeholder="Выполняет задания вовремя, ответственный." onInput={(e) => onChange({ special: (e.currentTarget as HTMLTextAreaElement).value })} />
       </Field>
     </>
   );
@@ -865,34 +924,34 @@ export function FlowEditor(props: {
           </select>
         </Field>
         <Field label="Группа" req error={fieldErr('group')}>
-          <input class="input" value={flow.group} placeholder="СА292" onInput={(e) => onFlow({ group: text(e) })} />
+          <input class="input" data-vfield="group" value={flow.group} placeholder="СА292" onInput={(e) => onFlow({ group: text(e) })} />
         </Field>
         <Field label="Курс" error={fieldErr('course')}>
-          <input class="input" value={flow.course} placeholder="2" onInput={(e) => onFlow({ course: text(e) })} />
+          <input class="input" data-vfield="course" value={flow.course} placeholder="2" onInput={(e) => onFlow({ course: text(e) })} />
         </Field>
         <Field label="Период: с" req error={fieldErr('periodFrom')}>
-          <input class="input" type="date" value={flow.periodFrom} onInput={(e) => onFlow({ periodFrom: text(e) })} />
+          <input class="input" data-vfield="periodFrom" type="date" value={flow.periodFrom} onInput={(e) => onFlow({ periodFrom: text(e) })} />
         </Field>
         <Field label="Период: по" req error={fieldErr('periodTo')}>
-          <input class="input" type="date" value={flow.periodTo} onInput={(e) => onFlow({ periodTo: text(e) })} />
+          <input class="input" data-vfield="periodTo" type="date" value={flow.periodTo} onInput={(e) => onFlow({ periodTo: text(e) })} />
         </Field>
         <Field label="Объём часов" error={fieldErr('hours')}>
-          <input class="input" type="number" min={0} value={flow.hours} onInput={(e) => onFlow({ hours: Math.max(0, Number(text(e)) || 0) })} />
+          <input class="input" data-vfield="hours" type="number" min={0} value={flow.hours} onInput={(e) => onFlow({ hours: Math.max(0, Number(text(e)) || 0) })} />
         </Field>
         <Field label="Код специальности" error={fieldErr('specialty')}>
-          <input class="input" value={flow.specialtyCode} placeholder="09.02.06" onInput={(e) => onFlow({ specialtyCode: text(e) })} />
+          <input class="input" data-vfield="specialty" value={flow.specialtyCode} placeholder="09.02.06" onInput={(e) => onFlow({ specialtyCode: text(e) })} />
         </Field>
         <Field label="Код модуля" error={fieldErr('pm')}>
-          <input class="input" value={flow.pmCode} placeholder="ПМ.01" onInput={(e) => onFlow({ pmCode: text(e) })} />
+          <input class="input" data-vfield="pm" value={flow.pmCode} placeholder="ПМ.01" onInput={(e) => onFlow({ pmCode: text(e) })} />
         </Field>
         <Field label="Специальность / профессия" class="span-3" error={fieldErr('specialty')}>
-          <input class="input" value={flow.specialtyName} placeholder="Сетевое и системное администрирование" onInput={(e) => onFlow({ specialtyName: text(e) })} />
+          <input class="input" data-vfield="specialtyName" value={flow.specialtyName} placeholder="Сетевое и системное администрирование" onInput={(e) => onFlow({ specialtyName: text(e) })} />
         </Field>
         <Field label="Профессиональный модуль" class="span-3" error={fieldErr('pm')}>
-          <input class="input" value={flow.pmName} placeholder="Настройка сетевой инфраструктуры" onInput={(e) => onFlow({ pmName: text(e) })} />
+          <input class="input" data-vfield="pmName" value={flow.pmName} placeholder="Настройка сетевой инфраструктуры" onInput={(e) => onFlow({ pmName: text(e) })} />
         </Field>
         <Field label="Руководитель практики от образовательной организации" class="span-3" error={fieldErr('collegeSupervisor')}>
-          <input class="input" value={flow.collegeSupervisor} placeholder="Иванов И. И." onInput={(e) => onFlow({ collegeSupervisor: text(e) })} />
+          <input class="input" data-vfield="collegeSupervisor" value={flow.collegeSupervisor} placeholder="Иванов И. И." onInput={(e) => onFlow({ collegeSupervisor: text(e) })} />
         </Field>
       </div>
 
@@ -942,7 +1001,7 @@ export function StudentEditor(props: {
   offset?: number;
   allStudents?: StudentRecord[];
   onStudentsChange?: (updater: (students: StudentRecord[]) => StudentRecord[]) => void;
-  onToast?: (text: string) => void;
+  onToast?: (text: string, kind?: 'error') => void;
 }) {
   const { flow, student, onChange } = props;
   const issues = validateStudent(flow, student).filter((i) => i.level === 'error');
@@ -961,16 +1020,16 @@ export function StudentEditor(props: {
       >
         <div class="grid-2">
           <Field label="ФИО обучающегося" req error={fieldErr('fio')} class="span-2" hint="В именительном падеже: Иванов Иван Иванович. Падежи подставятся сами.">
-            <input class="input" value={student.fio} placeholder="Иванов Иван Иванович" onInput={(e) => onChange({ fio: text(e) })} />
+            <input class="input" data-vfield="fio" value={student.fio} placeholder="Иванов Иван Иванович" onInput={(e) => onChange({ fio: text(e) })} />
           </Field>
           <Field label="Организация" class="span-2" error={fieldErr('orgName')}>
-            <input class="input" value={org.name} placeholder="ООО «Ромашка»" onInput={(e) => patchOrg({ name: text(e) })} />
+            <input class="input" data-vfield="orgName" value={org.name} placeholder="ООО «Ромашка»" onInput={(e) => patchOrg({ name: text(e) })} />
           </Field>
           <Field label="Юридический адрес" class="span-2">
-            <input class="input" value={org.address} placeholder="г. Москва, ул. Примерная, д. 1" onInput={(e) => patchOrg({ address: text(e) })} />
+            <input class="input" data-vfield="orgAddress" value={org.address} placeholder="г. Москва, ул. Примерная, д. 1" onInput={(e) => patchOrg({ address: text(e) })} />
           </Field>
           <Field label="Руководитель от организации" error={fieldErr('orgSupervisor')}>
-            <input class="input" value={org.supervisor} placeholder="Петров П. П." onInput={(e) => patchOrg({ supervisor: text(e) })} />
+            <input class="input" data-vfield="orgSupervisor" value={org.supervisor} placeholder="Петров П. П." onInput={(e) => patchOrg({ supervisor: text(e) })} />
           </Field>
           <Field label="Должность">
             <input class="input" value={org.position} placeholder="практикант, техник" onInput={(e) => patchOrg({ position: text(e) })} />
@@ -986,10 +1045,10 @@ export function StudentEditor(props: {
       >
         <div class="grid-2">
           <Field label="Тема индивидуального задания" class="span-2">
-            <input class="input" value={student.topic} placeholder="Например: тестирование отказоустойчивости сети" onInput={(e) => onChange({ topic: text(e) })} />
+            <input class="input" data-vfield="topic" value={student.topic} placeholder="Например: тестирование отказоустойчивости сети" onInput={(e) => onChange({ topic: text(e) })} />
           </Field>
           <Field label="Краткое содержание" class="span-2" hint="2–4 предложения: что рассматривается и что делается.">
-            <textarea class="input" rows={3} value={student.summary} placeholder="В отчёте рассматриваются…" onInput={(e) => onChange({ summary: (e.currentTarget as HTMLTextAreaElement).value })} />
+            <textarea class="input" data-vfield="summary" rows={3} value={student.summary} placeholder="В отчёте рассматриваются…" onInput={(e) => onChange({ summary: (e.currentTarget as HTMLTextAreaElement).value })} />
           </Field>
         </div>
         <div class="subhead">Календарный план проведения практики</div>

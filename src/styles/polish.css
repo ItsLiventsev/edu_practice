@@ -564,6 +564,25 @@ table.tabyel-table { min-width: 1280px; table-layout: fixed; }
 .summary-sheet .sum-no { color: #b33; }
 .snap-list { display: grid; gap: 6px; margin-top: 6px; }
 .snap-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12.5px; color: var(--muted); }
+
+/* ── P1/P2: статусы, переход к полям, drag & drop, печать ───────────────── */
+.dot-ok { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--olive); }
+.dot-warn { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--ochre); }
+.side-btn .dot-ok, .side-btn .dot-warn, .side-btn .dot-err { margin-left: auto; }
+.validation-list li { margin: 0; }
+.validation-item { text-align: left; padding: 2px 0; color: var(--ink-2); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--ink-2) 35%, transparent); text-underline-offset: 3px; }
+.validation-item:hover { color: var(--ink); text-decoration-color: currentColor; }
+.validation-item:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+.field-flash { outline: 2px solid var(--ochre); outline-offset: 2px; border-radius: 10px; }
+.drop-overlay { position: fixed; inset: 0; z-index: 300; display: grid; place-items: center; background: color-mix(in srgb, var(--ink) 42%, transparent); pointer-events: none; padding: 24px; }
+.drop-overlay-card { display: grid; gap: 8px; justify-items: center; text-align: center; max-width: 420px; padding: 26px 28px; border-radius: 20px; border: 2px dashed var(--surface); background: color-mix(in srgb, var(--surface) 94%, transparent); color: var(--ink); box-shadow: var(--shadow-2); }
+.drop-overlay-card b { font-family: var(--display); font-size: 1.15rem; }
+.drop-overlay-card span { font-size: 13px; color: var(--muted); line-height: 1.45; }
+.sum-status--ok { color: #1d7a3a; font-weight: 700; }
+.sum-status--warn { color: #8a5a00; font-weight: 600; }
+.sum-status--err { color: #b33; font-weight: 700; }
+.modal:focus { outline: none; }
+
 @media print {
   @page { size: A4; margin: 10mm; }
   html, body { height: auto !important; overflow: visible !important; background: #fff !important; }
@@ -579,4 +598,10 @@ table.tabyel-table { min-width: 1280px; table-layout: fixed; }
   .tabyel-doc { min-width: 0 !important; width: 100% !important; font-size: 7pt !important; }
   .summary-table { font-size: 8.5pt !important; }
   .summary-sheet .sum-ok { color: #1d7a3a !important; }
+  .doc-sheet .doc-table thead, .doc-sheet .summary-table thead { display: table-header-group; }
+  .doc-sheet .doc-table { break-inside: auto; page-break-inside: auto; }
+  .doc-sheet .doc-table tr, .doc-sheet .summary-table tr, .doc-sheet p, .doc-fields tr, .doc-sign { break-inside: avoid; page-break-inside: avoid; }
+  .summary-sheet .sum-status--ok { color: #1d7a3a !important; }
+  .summary-sheet .sum-status--warn { color: #8a5a00 !important; }
+  .summary-sheet .sum-status--err { color: #b33 !important; }
 }

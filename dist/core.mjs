@@ -2019,11 +2019,14 @@ function groupByOrg(students) {
   }
   return [...map.values()].sort((a, b) => a.orgName.localeCompare(b.orgName, "ru"));
 }
+function defaultTabyelMark(flow, iso) {
+  const inPeriod = compareIso(iso, flow.periodFrom || "0000-01-01") >= 0 && compareIso(iso, flow.periodTo || "9999-12-31") <= 0;
+  return inPeriod && isWorkday(iso) ? "X" : "";
+}
 function tabyelMarkFor(st, flow, iso) {
   const marks = st.tabyelMarks || {};
   if (Object.prototype.hasOwnProperty.call(marks, iso)) return { mark: marks[iso] || "", manual: true };
-  const inPeriod = compareIso(iso, flow.periodFrom || "0000-01-01") >= 0 && compareIso(iso, flow.periodTo || "9999-12-31") <= 0;
-  return { mark: inPeriod && isWorkday(iso) ? "X" : "", manual: false };
+  return { mark: defaultTabyelMark(flow, iso), manual: false };
 }
 function tabyelStudentRow(st, flow, year, month) {
   const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
@@ -2180,6 +2183,141 @@ function attendanceInfo(flow, st) {
   if (manualNum != null) return { calendar, tabyel: worked, hasManual, value: manualNum, source: "manual", mismatch: false };
   return { calendar, tabyel: worked, hasManual, value: calendar, source: "calendar", mismatch: false };
 }
+function normFioKey(s) {
+  return String(s || "").trim().toLowerCase().replace(/ё/g, "\u0435").replace(/\s+/g, " ");
+}
+function normImportedMark(raw) {
+  let s = String(raw ?? "").trim().toUpperCase();
+  if (!s) return "";
+  if (s === "\u2013" || s === "\u2014" || s === "\u2212") s = "-";
+  if (s === "\u0425") return "X";
+  if (s === "H") return "\u041D";
+  if (s === "BL") return "\u0411\u041B";
+  if (TAYBEL_MARKS.includes(s)) return s;
+  return void 0;
+}
+var MONTH_PATTERNS = [
+  /^январ/i,
+  /^феврал/i,
+  /^март/i,
+  /^апрел/i,
+  /^ма[йя]$/i,
+  /^июн/i,
+  /^июл/i,
+  /^август/i,
+  /^сентябр/i,
+  /^октябр/i,
+  /^ноябр/i,
+  /^декабр/i
+];
+function monthFromText(text) {
+  const m = /([А-Яа-яЁёa-zA-Z]+)\s+(\d{4})/.exec((text || "").replace(/\u00A0/g, " "));
+  if (!m) return null;
+  const idx = MONTH_PATTERNS.findIndex((re) => re.test(m[1]));
+  const year = Number(m[2]);
+  if (idx < 0 || !Number.isFinite(year)) return null;
+  return { year, month: idx + 1 };
+}
+function parseTabyelRows(rows) {
+  if (!Array.isArray(rows) || !rows.length) return null;
+  const headerIdx = rows.findIndex((r) => (r || []).some((c) => /фамилия\s+имя\s+отчество/i.test(String(c || "").replace(/\s+/g, " "))));
+  if (headerIdx < 0) return null;
+  const header = rows[headerIdx] || [];
+  const dayCols = [];
+  for (let c = 2; c < header.length; c++) {
+    const t = String(header[c] || "").trim();
+    if (/^\d{1,2}$/.test(t)) {
+      const d = Number(t);
+      if (d >= 1 && d <= TAYBEL_DAY_COUNT) dayCols.push({ day: d, col: c });
+    }
+  }
+  if (dayCols.length < 28) return null;
+  let ym = null;
+  for (let r = 0; r < headerIdx && r < rows.length && !ym; r++) {
+    for (const cell of rows[r] || []) {
+      const got = monthFromText(String(cell || ""));
+      if (got) {
+        ym = got;
+        break;
+      }
+    }
+  }
+  if (!ym) return null;
+  const daysInMonth = new Date(Date.UTC(ym.year, ym.month, 0)).getUTCDate();
+  const students = [];
+  for (let r = headerIdx + 1; r < rows.length; r++) {
+    const row2 = rows[r] || [];
+    const fio = String(row2[1] || "").trim();
+    if (!fio) {
+      if (students.length) break;
+      continue;
+    }
+    if (/^фамилия/i.test(fio)) continue;
+    const marks = {};
+    for (const { day, col } of dayCols) {
+      if (day > daysInMonth) continue;
+      const iso = isoDate(ym.year, ym.month, day);
+      const val = normImportedMark(row2[col] ?? "");
+      if (val !== void 0) marks[iso] = val;
+    }
+    students.push({ fio, marks });
+  }
+  return { year: ym.year, month: ym.month, students };
+}
+function applyImportedTabyel(flow, students, sheets) {
+  const byFio = /* @__PURE__ */ new Map();
+  for (const st of students) {
+    const key = normFioKey(st.fio);
+    if (!key) continue;
+    if (!byFio.has(key)) byFio.set(key, []);
+    byFio.get(key).push(st);
+  }
+  const touched = /* @__PURE__ */ new Map();
+  const matched = /* @__PURE__ */ new Set();
+  const unmatchedSet = /* @__PURE__ */ new Set();
+  let changedDays = 0;
+  for (const sheet of sheets || []) {
+    if (!sheet || !sheet.year || !sheet.month) continue;
+    const daysInMonth = new Date(Date.UTC(sheet.year, sheet.month, 0)).getUTCDate();
+    for (const row2 of sheet.students || []) {
+      let targets = byFio.get(normFioKey(row2.fio)) || [];
+      if (!targets.length && students.length === 1 && (sheet.students || []).length === 1) targets = [students[0]];
+      if (!targets.length) {
+        if (row2.fio && !/^без фио$/i.test(row2.fio.trim())) unmatchedSet.add(row2.fio.trim());
+        continue;
+      }
+      for (const st of targets) {
+        let marks = touched.get(st.id);
+        if (!marks) {
+          marks = { ...st.tabyelMarks || {} };
+          touched.set(st.id, marks);
+        }
+        matched.add(st.id);
+        for (let d = 1; d <= daysInMonth; d++) {
+          const iso = isoDate(sheet.year, sheet.month, d);
+          if (!Object.prototype.hasOwnProperty.call(row2.marks, iso)) continue;
+          const raw = row2.marks[iso];
+          const def = defaultTabyelMark(flow, iso);
+          if (raw === def) {
+            if (Object.prototype.hasOwnProperty.call(marks, iso)) {
+              delete marks[iso];
+              changedDays++;
+            }
+          } else if (marks[iso] !== raw) {
+            marks[iso] = raw;
+            changedDays++;
+          }
+        }
+      }
+    }
+  }
+  return {
+    updates: [...touched.entries()].map(([studentId, marks]) => ({ studentId, marks })),
+    matchedStudents: matched.size,
+    unmatched: [...unmatchedSet],
+    changedDays
+  };
+}
 
 // src/core/validate.ts
 function validateFlow(flow) {
@@ -2207,8 +2345,14 @@ function validateFlow(flow) {
   }
   return out;
 }
+function outsidePeriod(iso, from, to) {
+  return compareIso(iso, from) < 0 || compareIso(iso, to) > 0;
+}
 function validateStudent(flow, st) {
   const out = [];
+  const from = parseIso(flow.periodFrom);
+  const to = parseIso(flow.periodTo);
+  const periodOk = !!(from && to && compareIso(flow.periodFrom, flow.periodTo) <= 0);
   if (!st.fio.trim()) out.push({ level: "error", field: "fio", message: "\u0423\u043A\u0430\u0436\u0438\u0442\u0435 \u0424\u0418\u041E \u043E\u0431\u0443\u0447\u0430\u044E\u0449\u0435\u0433\u043E\u0441\u044F" });
   if (!st.organization.name.trim()) {
     out.push({ level: "warn", field: "orgName", message: "\u041D\u0435 \u0443\u043A\u0430\u0437\u0430\u043D\u0430 \u043E\u0440\u0433\u0430\u043D\u0438\u0437\u0430\u0446\u0438\u044F" });
@@ -2220,11 +2364,30 @@ function validateStudent(flow, st) {
   if (!st.summary.trim()) out.push({ level: "warn", field: "summary", message: "\u041D\u0435 \u0437\u0430\u043F\u043E\u043B\u043D\u0435\u043D\u043E \u043A\u0440\u0430\u0442\u043A\u043E\u0435 \u0441\u043E\u0434\u0435\u0440\u0436\u0430\u043D\u0438\u0435 \u0437\u0430\u0434\u0430\u043D\u0438\u044F" });
   const plan = st.schedule.filter((s) => s.work.trim());
   if (!plan.length) out.push({ level: "warn", field: "schedule", message: "\u041A\u0430\u043B\u0435\u043D\u0434\u0430\u0440\u043D\u044B\u0439 \u043F\u043B\u0430\u043D \u043F\u0443\u0441\u0442" });
-  else if (plan.some((s) => !s.start || !s.end)) {
-    out.push({ level: "warn", field: "schedule", message: "\u0412 \u043A\u0430\u043B\u0435\u043D\u0434\u0430\u0440\u043D\u043E\u043C \u043F\u043B\u0430\u043D\u0435 \u043D\u0435 \u0443 \u0432\u0441\u0435\u0445 \u043F\u0443\u043D\u043A\u0442\u043E\u0432 \u0437\u0430\u043F\u043E\u043B\u043D\u0435\u043D\u044B \u0434\u0430\u0442\u044B" });
+  else {
+    if (plan.some((s) => !s.start || !s.end)) {
+      out.push({ level: "warn", field: "schedule", message: "\u0412 \u043A\u0430\u043B\u0435\u043D\u0434\u0430\u0440\u043D\u043E\u043C \u043F\u043B\u0430\u043D\u0435 \u043D\u0435 \u0443 \u0432\u0441\u0435\u0445 \u043F\u0443\u043D\u043A\u0442\u043E\u0432 \u0437\u0430\u043F\u043E\u043B\u043D\u0435\u043D\u044B \u0434\u0430\u0442\u044B" });
+    }
+    if (plan.some((s) => s.start && s.end && compareIso(s.start, s.end) > 0)) {
+      out.push({ level: "warn", field: "schedule", message: "\u0412 \u043A\u0430\u043B\u0435\u043D\u0434\u0430\u0440\u043D\u043E\u043C \u043F\u043B\u0430\u043D\u0435 \u0435\u0441\u0442\u044C \u043F\u0443\u043D\u043A\u0442\u044B, \u0433\u0434\u0435 \u0434\u0430\u0442\u0430 \u043E\u043A\u043E\u043D\u0447\u0430\u043D\u0438\u044F \u0440\u0430\u043D\u044C\u0448\u0435 \u0434\u0430\u0442\u044B \u043D\u0430\u0447\u0430\u043B\u0430" });
+    }
+    if (periodOk && plan.some((s) => !!s.start && outsidePeriod(s.start, flow.periodFrom, flow.periodTo) || !!s.end && outsidePeriod(s.end, flow.periodFrom, flow.periodTo))) {
+      out.push({ level: "warn", field: "schedule", message: "\u0412 \u043A\u0430\u043B\u0435\u043D\u0434\u0430\u0440\u043D\u043E\u043C \u043F\u043B\u0430\u043D\u0435 \u0435\u0441\u0442\u044C \u0434\u0430\u0442\u044B \u0437\u0430 \u043F\u0440\u0435\u0434\u0435\u043B\u0430\u043C\u0438 \u043F\u0435\u0440\u0438\u043E\u0434\u0430 \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438" });
+    }
   }
   const works = st.diary.filter((d) => d.work.trim());
   if (!works.length) out.push({ level: "warn", field: "diary", message: "\u0414\u043D\u0435\u0432\u043D\u0438\u043A \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438 \u043F\u0443\u0441\u0442" });
+  else {
+    if (works.some((d) => !d.start || !d.end)) {
+      out.push({ level: "warn", field: "diary", message: "\u0412 \u0434\u043D\u0435\u0432\u043D\u0438\u043A\u0435 \u043D\u0435 \u0443 \u0432\u0441\u0435\u0445 \u0437\u0430\u043F\u0438\u0441\u0435\u0439 \u0437\u0430\u043F\u043E\u043B\u043D\u0435\u043D\u044B \u0434\u0430\u0442\u044B" });
+    }
+    if (works.some((d) => d.start && d.end && compareIso(d.start, d.end) > 0)) {
+      out.push({ level: "warn", field: "diary", message: "\u0412 \u0434\u043D\u0435\u0432\u043D\u0438\u043A\u0435 \u0435\u0441\u0442\u044C \u0437\u0430\u043F\u0438\u0441\u0438, \u0433\u0434\u0435 \u0434\u0430\u0442\u0430 \u043E\u043A\u043E\u043D\u0447\u0430\u043D\u0438\u044F \u0440\u0430\u043D\u044C\u0448\u0435 \u0434\u0430\u0442\u044B \u043D\u0430\u0447\u0430\u043B\u0430" });
+    }
+    if (periodOk && works.some((d) => !!d.start && outsidePeriod(d.start, flow.periodFrom, flow.periodTo) || !!d.end && outsidePeriod(d.end, flow.periodFrom, flow.periodTo))) {
+      out.push({ level: "warn", field: "diary", message: "\u0412 \u0434\u043D\u0435\u0432\u043D\u0438\u043A\u0435 \u0435\u0441\u0442\u044C \u0437\u0430\u043F\u0438\u0441\u0438 \u0437\u0430 \u043F\u0440\u0435\u0434\u0435\u043B\u0430\u043C\u0438 \u043F\u0435\u0440\u0438\u043E\u0434\u0430 \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438" });
+    }
+  }
   const set = getCompetenceSet(flow.specialtyCode, flow.pmCode);
   const gradeCount = [...set.pk, ...set.ok].filter((c) => {
     const map = set.pk.some((p) => p.code === c.code) ? st.pkGrades : st.okGrades;
@@ -2234,7 +2397,11 @@ function validateStudent(flow, st) {
   if (!gradeCount) out.push({ level: "warn", field: "grades", message: "\u041E\u0446\u0435\u043D\u043A\u0438 \u041F\u041A/\u041E\u041A \u043D\u0435 \u0432\u044B\u0441\u0442\u0430\u0432\u043B\u0435\u043D\u044B" });
   const att = attendanceInfo(flow, st);
   if (att.mismatch) {
-    out.push({ level: "warn", field: "attendDays", message: `\u041A\u043E\u043B\u0438\u0447\u0435\u0441\u0442\u0432\u043E \u0432\u044B\u0445\u043E\u0434\u043E\u0432 \u0432 \u0445\u0430\u0440\u0430\u043A\u0442\u0435\u0440\u0438\u0441\u0442\u0438\u043A\u0435 () \u043D\u0435 \u0441\u043E\u0432\u043F\u0430\u0434\u0430\u0435\u0442 \u0441 \u0442\u0430\u0431\u0435\u043B\u0435\u043C ()` });
+    out.push({
+      level: "warn",
+      field: "attendDays",
+      message: `\u041A\u043E\u043B\u0438\u0447\u0435\u0441\u0442\u0432\u043E \u0432\u044B\u0445\u043E\u0434\u043E\u0432 \u0432 \u0445\u0430\u0440\u0430\u043A\u0442\u0435\u0440\u0438\u0441\u0442\u0438\u043A\u0435 (${st.characteristic.attendDays}) \u043D\u0435 \u0441\u043E\u0432\u043F\u0430\u0434\u0430\u0435\u0442 \u0441 \u0442\u0430\u0431\u0435\u043B\u0435\u043C (${att.tabyel})`
+    });
   }
   if (!st.characteristic.special.trim() && !st.characteristic.incentives.trim()) {
     out.push({ level: "warn", field: "special", message: "\u041D\u0435 \u0437\u0430\u043F\u043E\u043B\u043D\u0435\u043D\u044B \u043E\u0441\u043E\u0431\u044B\u0435 \u043F\u043E\u043A\u0430\u0437\u0430\u0442\u0435\u043B\u0438 \u0445\u0430\u0440\u0430\u043A\u0442\u0435\u0440\u0438\u0441\u0442\u0438\u043A\u0438" });
@@ -16791,26 +16958,13 @@ function colIndex(letters2) {
   for (const ch of letters2) n = n * 26 + (ch.charCodeAt(0) - 64);
   return Math.max(0, n - 1);
 }
-function readXlsxRows(data) {
-  const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
-  const zip = unzipSync(bytes);
-  const shared = [];
-  const ss = zip["xl/sharedStrings.xml"];
-  if (ss) {
-    for (const m of strFromU8(ss).matchAll(/<si>([\s\S]*?)<\/si>/g)) {
-      const parts = [...m[1].matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)].map((x3) => decodeXml(x3[1]));
-      shared.push(parts.join(""));
-    }
-  }
-  const sheets = Object.keys(zip).filter((n) => /^xl\/worksheets\/sheet\d+\.xml$/.test(n)).sort();
-  if (!sheets.length) return [];
-  const xml = strFromU8(zip[sheets[0]]);
+function parseSheetXml(xml, shared) {
   const cells = [];
   for (const rm of xml.matchAll(/<row[^>]*r="(\d+)"[^>]*>([\s\S]*?)<\/row>/g)) {
     const r = Number(rm[1]);
-    for (const cm of rm[2].matchAll(/<c([^>]*)>([\s\S]*?)<\/c>/g)) {
+    for (const cm of rm[2].matchAll(/<c([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
       const attrs = cm[1];
-      const body = cm[2];
+      const body = cm[2] || "";
       const ref = /r="([A-Z]+)(\d+)"/.exec(attrs);
       const c = ref ? colIndex(ref[1]) : 0;
       const t = /t="([^"]+)"/.exec(attrs)?.[1];
@@ -16831,6 +16985,34 @@ function readXlsxRows(data) {
   const out = Array.from({ length: maxR }, () => []);
   for (const x3 of cells) out[x3.r - 1][x3.c] = x3.v;
   return out.map((row2) => Array.from(row2, (v) => v ?? ""));
+}
+function readSharedStrings(zip) {
+  const shared = [];
+  const ss = zip["xl/sharedStrings.xml"];
+  if (ss) {
+    for (const m of strFromU8(ss).matchAll(/<si>([\s\S]*?)<\/si>/g)) {
+      const parts = [...m[1].matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)].map((x3) => decodeXml(x3[1]));
+      shared.push(parts.join(""));
+    }
+  }
+  return shared;
+}
+function sheetFiles(zip) {
+  return Object.keys(zip).filter((n) => /^xl\/worksheets\/sheet\d+\.xml$/.test(n)).sort((a, b) => Number(a.match(/sheet(\d+)\.xml/)[1]) - Number(b.match(/sheet(\d+)\.xml/)[1]));
+}
+function readXlsxRows(data) {
+  const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
+  const zip = unzipSync(bytes);
+  const shared = readSharedStrings(zip);
+  const sheets = sheetFiles(zip);
+  if (!sheets.length) return [];
+  return parseSheetXml(strFromU8(zip[sheets[0]]), shared);
+}
+function readXlsxSheets(data) {
+  const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
+  const zip = unzipSync(bytes);
+  const shared = readSharedStrings(zip);
+  return sheetFiles(zip).map((name) => parseSheetXml(strFromU8(zip[name]), shared));
 }
 function rowsToRosterText(rows) {
   const head = /^(фио|ф\.?\s*и\.?\s*о\.?|обучающийся|студент|№|n)$/i;
@@ -16856,6 +17038,7 @@ export {
   addDays,
   allCompetenceSets,
   allocateDays,
+  applyImportedTabyel,
   applyTemplateToStudent,
   assignmentKindPhrase,
   attendanceInfo,
@@ -16881,6 +17064,7 @@ export {
   createStudent,
   declineFioGenitive,
   defaultSchedule,
+  defaultTabyelMark,
   defaultTemplate,
   diaryFromSchedule,
   diaryKindPhrase,
@@ -16925,10 +17109,12 @@ export {
   parseCsvText,
   parseIso,
   parseRoster,
+  parseTabyelRows,
   periodDot,
   periodLong,
   projectJson,
   readXlsxRows,
+  readXlsxSheets,
   rowsToRosterText,
   safeFolderName,
   sanitizeSheetName,

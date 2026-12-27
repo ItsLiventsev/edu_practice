@@ -386,3 +386,97 @@ test('Похожие ФИО и чтение XLSX', () => {
   assert.ok(rows.some((r) => r.includes('Фамилия Имя Отчество')), 'XLSX-ридер должен видеть строки листа');
   assert.ok(rows.some((r) => r.some((c) => c.includes('Маркин'))), 'XLSX-ридер должен видеть ФИО');
 });
+
+test('Валидация: сообщение о расхождении выходов и проверка дат плана/дневника', () => {
+  const state = makeState();
+  const st = state.students[0];
+  // корректные даты — предупреждений о датах быть не должно
+  let issues = core.validateStudent(state.flow, st);
+  assert.equal(issues.some((i) => i.message.includes('за пределами периода') || i.message.includes('раньше даты начала')), false);
+
+  // расхождение выходов: в сообщении должны быть оба числа, а не пустые скобки
+  const work = core.tabyelStudentRow(st, state.flow, 2026, 12).marks.filter((m) => m.mark === 'X');
+  st.tabyelMarks = { [work[0].iso]: 'БЛ' };
+  st.characteristic.attendDays = 999;
+  const att = core.attendanceInfo(state.flow, st);
+  issues = core.validateStudent(state.flow, st);
+  const mismatch = issues.find((i) => i.field === 'attendDays');
+  assert.ok(mismatch, 'должно быть предупреждение о расхождении');
+  assert.ok(mismatch.message.includes('(999)'), mismatch.message);
+  assert.ok(mismatch.message.includes(`(${att.tabyel})`), mismatch.message);
+  assert.ok(!mismatch.message.includes('()'), mismatch.message);
+
+  // календарный план: дата вне периода и окончание раньше начала
+  st.schedule = [{ id: 's1', work: 'Работа', start: '2026-11-30', end: '2026-12-02', days: 1 }];
+  issues = core.validateStudent(state.flow, st);
+  assert.ok(issues.some((i) => i.field === 'schedule' && i.message.includes('за пределами периода')));
+  st.schedule = [{ id: 's1', work: 'Работа', start: '2026-12-10', end: '2026-12-05', days: 1 }];
+  issues = core.validateStudent(state.flow, st);
+  assert.ok(issues.some((i) => i.field === 'schedule' && i.message.includes('раньше даты начала')));
+
+  // дневник: порядок дат, границы периода, отсутствие дат
+  st.diary = [{ id: 'd1', work: 'Работа', start: '2026-12-20', end: '2026-12-10', grade: '' }];
+  issues = core.validateStudent(state.flow, st);
+  assert.ok(issues.some((i) => i.field === 'diary' && i.message.includes('раньше даты начала')));
+  st.diary = [{ id: 'd1', work: 'Работа', start: '2027-01-10', end: '2027-01-11', grade: '' }];
+  issues = core.validateStudent(state.flow, st);
+  assert.ok(issues.some((i) => i.field === 'diary' && i.message.includes('за пределами периода')));
+  st.diary = [{ id: 'd1', work: 'Работа', start: '', end: '', grade: '' }];
+  issues = core.validateStudent(state.flow, st);
+  assert.ok(issues.some((i) => i.field === 'diary' && i.message.includes('не у всех записей заполнены даты')));
+});
+
+test('Импорт табеля из XLSX: разбор листов и восстановление отметок', () => {
+  const state = makeState();
+  const st2 = addSecondStudent(state);
+  const st = state.students[0];
+  const work = core.tabyelStudentRow(st, state.flow, 2026, 12).marks.filter((m) => m.mark === 'X');
+  st.tabyelMarks = { [work[0].iso]: 'БЛ', [work[1].iso]: 'Н', [work[2].iso]: 'Э', [work[3].iso]: '' };
+  const work2 = core.tabyelStudentRow(st2, state.flow, 2026, 12).marks.filter((m) => m.mark === 'X');
+  st2.tabyelMarks = { [work2[0].iso]: 'V' };
+
+  const res = core.buildTabyelWorkbook(state.flow, state.students);
+  const sheets = core.readXlsxSheets(res.data);
+  assert.equal(sheets.length, 2, 'по листу на организацию');
+  const parsed = sheets.map((rows) => core.parseTabyelRows(rows));
+  assert.ok(parsed.every(Boolean), 'все листы должны разбираться');
+  assert.ok(parsed.every((s) => s.year === 2026 && s.month === 12));
+
+  // новый проект с теми же ФИО, но без отметок
+  const fresh = makeState();
+  const fresh2 = addSecondStudent(fresh);
+  fresh.students[0].fio = st.fio;
+  fresh2.fio = st2.fio;
+  const apply = core.applyImportedTabyel(fresh.flow, fresh.students, parsed);
+  assert.equal(apply.matchedStudents, 2);
+  assert.equal(apply.unmatched.length, 0);
+  const byId = Object.fromEntries(apply.updates.map((u) => [u.studentId, u.marks]));
+  const m1 = byId[fresh.students[0].id];
+  assert.equal(m1[work[0].iso], 'БЛ');
+  assert.equal(m1[work[1].iso], 'Н');
+  assert.equal(m1[work[2].iso], 'Э');
+  assert.equal(m1[work[3].iso], '', 'снятая вручную отметка сохраняется');
+  assert.equal(Object.prototype.hasOwnProperty.call(m1, work[4].iso), false, 'рабочий день без правок не становится ручной отметкой');
+  const m2 = byId[fresh2.id];
+  assert.equal(m2[work2[0].iso], 'V');
+
+  // один студент в файле и один в проекте — сопоставляется даже при отличающемся ФИО
+  const single = makeState();
+  single.students[0].fio = 'Другой Студент Иванович';
+  const markinSheet = parsed.find((s) => s.students.some((r) => r.fio.includes('Маркин')));
+  assert.ok(markinSheet);
+  const singleRes = core.applyImportedTabyel(single.flow, single.students, [markinSheet]);
+  assert.equal(singleRes.matchedStudents, 1);
+
+  // несколько студентов с другими ФИО — совпадений нет
+  const multi = makeState();
+  addSecondStudent(multi);
+  multi.students[0].fio = 'Неизвестный Один';
+  multi.students[1].fio = 'Неизвестный Два';
+  const noMatch = core.applyImportedTabyel(multi.flow, multi.students, parsed);
+  assert.equal(noMatch.matchedStudents, 0);
+  assert.equal(noMatch.unmatched.length, 2);
+
+  // в чужом файле без шапки табеля разбор возвращает null
+  assert.equal(core.parseTabyelRows([['Просто', 'таблица']]), null);
+});

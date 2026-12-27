@@ -80,7 +80,7 @@ type ModalState =
   | { kind: 'rename'; fileId: string }
   | { kind: 'delete-file'; fileId: string }
   | { kind: 'confirm'; title: string; text: string; actionLabel: string; run: () => void }
-  | { kind: 'roster-import' }
+  | { kind: 'roster-import'; initialText?: string }
   | { kind: 'delete-student'; studentId: string }
   | { kind: 'search' }
   | { kind: 'settings' }
@@ -95,6 +95,8 @@ type ModalState =
   | { kind: 'competences' }
   | { kind: 'summary' }
   | { kind: 'changelog' }
+  | { kind: 'storage-error' }
+  | { kind: 'import-choice'; incoming: ProjectState[] }
   | null;
 
 interface ToastState {
@@ -113,6 +115,9 @@ export function App() {
   const [mobileNav, setMobileNav] = useState(false);
   const [topMenu, setTopMenu] = useState(false);
   const [rosterQuery, setRosterQuery] = useState('');
+  const [dragging, setDragging] = useState(false);
+  const dragDepthRef = useRef(0);
+  const storageWarnedRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const tplInputRef = useRef<HTMLInputElement>(null);
   const toastTimer = useRef<number | null>(null);
@@ -148,7 +153,16 @@ export function App() {
       if (conflictLibRef.current) return;
       const ok = persistLibrary(library);
       setStatus(ok ? 'saved' : 'error');
-      if (ok) dirtyRef.current = false;
+      if (ok) {
+        dirtyRef.current = false;
+        storageWarnedRef.current = false;
+      } else {
+        showToast('Не удалось сохранить: хранилище браузера переполнено. Скачайте резервную копию в «Настройках».', 'error');
+        if (!storageWarnedRef.current) {
+          storageWarnedRef.current = true;
+          setModal((m) => (m ? m : { kind: 'storage-error' }));
+        }
+      }
     }, 240);
     return () => window.clearTimeout(t);
   }, [library]);
@@ -383,38 +397,52 @@ export function App() {
     showToast('Файл удалён');
   };
 
-  const handleImportFiles = async (files: FileList | File[]) => {
-    const list = Array.from(files);
-    const imported: ProjectState[] = [];
-    for (const file of list) {
+  const collectProjectFiles = async (files: FileList | File[]): Promise<ProjectState[]> => {
+    const out: ProjectState[] = [];
+    for (const file of Array.from(files)) {
       try {
         const raw = JSON.parse(await readFileText(file));
-        let items: any[] = [];
-        if (raw && Array.isArray(raw.files)) items = raw.files;
-        else items = [raw];
+        const items: any[] = raw && Array.isArray(raw.files) ? raw.files : [raw];
         for (const item of items) {
-          let p: ProjectState;
           try {
-            p = normalizeProject(item);
+            out.push(normalizeProject(item));
           } catch {
-            continue;
-          }
-          if (library.files.some((f) => f.flow.id === p.flow.id) || imported.some((f) => f.flow.id === p.flow.id)) {
-            const cp = duplicateFile(p);
-            cp.flow.title = p.flow.title;
-            cp.flow.kind = p.flow.kind;
-            imported.push(cp);
-          } else {
-            imported.push(p);
+            /* пропускаем битый элемент */
           }
         }
       } catch {
         showToast(`Не удалось прочитать ${file.name}: это не файл проекта formulyar`, 'error');
       }
     }
-    if (!imported.length) {
-      showToast('Подходящих файлов проекта не найдено', 'error');
+    return out;
+  };
+
+  const commitImport = (rawIncoming: ProjectState[], mode: 'add' | 'replace') => {
+    if (!rawIncoming.length) return;
+    if (mode === 'replace') {
+      const next: Library = {
+        ...library,
+        files: rawIncoming,
+        lastFileId: rawIncoming[0].flow.id,
+        ui: { ...library.ui, recent: [{ id: rawIncoming[0].flow.id, at: Date.now() }] },
+      };
+      setLibrary(next);
+      setActiveId(rawIncoming[0].flow.id);
+      setMobileNav(false);
+      showToast(`Библиотека заменена: файлов — ${rawIncoming.length}`);
       return;
+    }
+    const existingIds = new Set(library.files.map((f) => f.flow.id));
+    const imported: ProjectState[] = [];
+    for (const p of rawIncoming) {
+      if (existingIds.has(p.flow.id) || imported.some((f) => f.flow.id === p.flow.id)) {
+        const cp = duplicateFile(p);
+        cp.flow.title = p.flow.title;
+        cp.flow.kind = p.flow.kind;
+        imported.push(cp);
+      } else {
+        imported.push(p);
+      }
     }
     setLibrary((prev) => {
       let next: Library = { ...prev, files: [...prev.files, ...imported], lastFileId: imported[0].flow.id };
@@ -423,6 +451,19 @@ export function App() {
     });
     setActiveId(imported[0].flow.id);
     showToast(imported.length === 1 ? `Файл «${imported[0].flow.title}» открыт` : `Импортировано файлов: ${imported.length}`);
+  };
+
+  const handleImportFiles = async (files: FileList | File[]) => {
+    const raw = await collectProjectFiles(files);
+    if (!raw.length) {
+      showToast('Подходящих файлов проекта не найдено', 'error');
+      return;
+    }
+    if (!library.files.length) {
+      commitImport(raw, 'add');
+      return;
+    }
+    setModal({ kind: 'import-choice', incoming: raw });
   };
 
   const toggleSection = (key: keyof LibraryUI['sections']) => {
@@ -452,13 +493,25 @@ export function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.ctrlKey || e.metaKey;
-      if (mod && !e.shiftKey && (e.key.toLowerCase() === 'p' || e.key.toLowerCase() === 'k')) {
+      const key = e.key.toLowerCase();
+      if (mod && !e.shiftKey && key === 'k') {
         e.preventDefault();
         setModal({ kind: 'search' });
+      } else if (mod && !e.shiftKey && key === 's') {
+        e.preventDefault();
+        if (activeFile) downloadProjectJson();
+        else downloadBackup();
+      } else if (mod && !e.shiftKey && key === 'p') {
+        e.preventDefault();
+        if (modal && (modal.kind === 'preview' || modal.kind === 'tabyel' || modal.kind === 'summary')) {
+          window.print();
+        } else if (activeFile && activeStudent) {
+          setModal({ kind: 'preview', doc: 'assignment' });
+        }
       } else if (mod && e.key === '\\') {
         e.preventDefault();
         handleSidebarToggle();
-      } else if (mod && e.shiftKey && e.key.toLowerCase() === 'l') {
+      } else if (mod && e.shiftKey && key === 'l') {
         e.preventDefault();
         toggleTheme();
       } else if (e.key === 'Escape') {
@@ -467,7 +520,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [activeFile, activeStudent, modal]);
 
   useEffect(() => {
     if (!topMenu) return;
@@ -553,12 +606,40 @@ export function App() {
     window.setTimeout(() => el.querySelector<HTMLElement>('input, select, textarea')?.focus({ preventScroll: true }), 60);
   };
   const sectionForField = (field: string): string => {
-    if (['fio', 'orgName', 'orgSupervisor'].includes(field)) return 'sec-person';
+    if (['fio', 'orgName', 'orgSupervisor', 'orgAddress'].includes(field)) return 'sec-person';
     if (['topic', 'summary', 'schedule'].includes(field)) return 'sec-assignment';
     if (field === 'diary') return 'sec-diary';
     if (field === 'grades') return 'sec-attestation';
-    if (['attendDays', 'special', 'incentives'].includes(field)) return 'sec-characteristic';
+    if (['attendDays', 'special', 'incentives', 'missedDays', 'missedDisrespect', 'grade', 'programDone', 'disciplineRemark', 'safetyRemark'].includes(field)) {
+      return 'sec-characteristic';
+    }
     return 'sec-practice';
+  };
+  // Прокрутка к конкретному полю по его data-vfield и фокус (с раскрытием свёрнутого раздела).
+  const focusField = (field: string) => {
+    const target = field ? document.querySelector<HTMLElement>(`[data-vfield="${field}"]`) : null;
+    if (!target) {
+      goToSection(sectionForField(field));
+      return;
+    }
+    const card = target.closest('.sec-card');
+    const toggle = card?.querySelector<HTMLButtonElement>('.sec-toggle');
+    if (toggle && toggle.getAttribute('aria-expanded') === 'false') toggle.click();
+    window.setTimeout(() => {
+      const sc = document.getElementById('scroller');
+      if (sc) {
+        const top = target.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop - 96;
+        sc.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+      } else {
+        target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }
+      const input = target.matches('input, select, textarea')
+        ? target
+        : target.querySelector<HTMLElement>('input, select, textarea');
+      input?.focus({ preventScroll: true });
+      target.classList.add('field-flash');
+      window.setTimeout(() => target.classList.remove('field-flash'), 1600);
+    }, 80);
   };
   const guardDownload = (run: () => void, scope: 'active' | 'flow' = 'active') => {
     if (!activeFile) return;
@@ -621,6 +702,104 @@ export function App() {
       showToast('Не удалось прочитать файл шаблонов', 'error');
     }
   };
+
+  // перетаскивание файлов в окно: JSON проекта/шаблонов/справочника и XLSX/CSV со списком студентов
+  const handleDroppedFiles = async (files: File[]) => {
+    const jsonFiles: File[] = [];
+    const rosterFiles: File[] = [];
+    for (const f of files) {
+      const n = f.name.toLowerCase();
+      if (n.endsWith('.json')) jsonFiles.push(f);
+      else if (n.endsWith('.xlsx') || n.endsWith('.csv') || n.endsWith('.tsv') || n.endsWith('.txt')) rosterFiles.push(f);
+      else showToast(`Файл «${f.name}» не поддерживается`, 'error');
+    }
+    if (rosterFiles.length) {
+      if (!activeFile || activeFile.role !== 'teacher') {
+        showToast('Список студентов можно импортировать в файл потока (роль «Преподаватель») — откройте его и повторите', 'error');
+      } else {
+        try {
+          let text = '';
+          for (const f of rosterFiles) {
+            if (f.name.toLowerCase().endsWith('.xlsx')) {
+              const rows = readXlsxRows(new Uint8Array(await f.arrayBuffer()));
+              text += (text ? '\n' : '') + rowsToRosterText(rows);
+            } else {
+              text += (text ? '\n' : '') + await readFileText(f);
+            }
+          }
+          if (text.trim()) setModal({ kind: 'roster-import', initialText: text });
+          else showToast('В перетащенных файлах не найден список студентов', 'error');
+        } catch {
+          showToast('Не удалось прочитать файл списка студентов', 'error');
+        }
+      }
+    }
+    for (const f of jsonFiles) {
+      try {
+        const raw = JSON.parse(await readFileText(f));
+        if (raw && ((raw.flow && Array.isArray(raw.students)) || Array.isArray(raw.files))) {
+          await handleImportFiles([f]);
+        } else if (raw && (Array.isArray(raw.templates) || (raw.id && raw.name))) {
+          await handleImportTemplates([f]);
+        } else if (Array.isArray(raw) && raw.some((x: any) => x && (x.specialtyCode || x.pk || x.ok))) {
+          const sets = normalizeCompetenceSets(raw);
+          if (!sets.length) throw new Error('пустой справочник');
+          setLibrary((prev) => {
+            const map = new Map<string, CompetenceSetDef>();
+            for (const s of [...(prev.competenceSets || []), ...sets]) {
+              const key = `${s.specialtyCode.trim().toLowerCase()}|${s.pmCode.trim().toLowerCase()}`;
+              map.set(key, { specialtyCode: s.specialtyCode, pmCode: s.pmCode, title: s.title, pk: s.pk || [], ok: s.ok || [] });
+            }
+            return { ...prev, competenceSets: [...map.values()] };
+          });
+          showToast(`Справочник компетенций обновлён: наборов — ${sets.length}`);
+        } else {
+          showToast(`Файл «${f.name}» не распознан как проект, шаблоны или справочник`, 'error');
+        }
+      } catch {
+        showToast(`Не удалось прочитать ${f.name}`, 'error');
+      }
+    }
+  };
+
+  useEffect(() => {
+    const hasFiles = (e: DragEvent) => !!e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files');
+    const onEnter = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      dragDepthRef.current++;
+      setDragging(true);
+    };
+    const onOver = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+    };
+    const onLeave = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+      if (!dragDepthRef.current) setDragging(false);
+    };
+    const onDrop = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      dragDepthRef.current = 0;
+      setDragging(false);
+      const files = e.dataTransfer?.files;
+      if (files && files.length) handleDroppedFiles(Array.from(files));
+    };
+    window.addEventListener('dragenter', onEnter);
+    window.addEventListener('dragover', onOver);
+    window.addEventListener('dragleave', onLeave);
+    window.addEventListener('drop', onDrop);
+    return () => {
+      window.removeEventListener('dragenter', onEnter);
+      window.removeEventListener('dragover', onOver);
+      window.removeEventListener('dragleave', onLeave);
+      window.removeEventListener('drop', onDrop);
+    };
+  }, [activeFile, library]);
+
   const restoreSnapshot = (index: number) => {
     if (!activeFile) return;
     const list = loadSnapshots(activeFile.flow.id);
@@ -938,6 +1117,7 @@ export function App() {
       {modal?.kind === 'roster-import' && activeFile ? (
         <RosterImportModal
           existingFios={activeFile.students.map((s) => s.fio).filter(Boolean)}
+          initialText={modal.initialText}
           onClose={() => setModal(null)}
           onImport={(text) => {
             const res = mergeRoster(activeFile, text);
@@ -1058,16 +1238,57 @@ export function App() {
         <Modal title="Есть ошибки в данных" onClose={() => setModal(null)}>
           <div class="modal-body">
             <p class="modal-text">
-              Найдено ошибок: <b>{modal.total}</b>. Если скачать сейчас, документы могут получиться неполными. Исправьте ошибки или скачайте как есть.
+              Найдено ошибок: <b>{modal.total}</b>. Если скачать сейчас, документы могут получиться неполными. Нажмите на ошибку, чтобы перейти к нужному полю.
             </p>
             <ul class="validation-list">
-              {modal.errors.map((e, i) => <li key={i}>{e.message}</li>)}
+              {modal.errors.map((e, i) => (
+                <li key={i}>
+                  <button
+                    type="button"
+                    class="validation-item"
+                    title="Перейти к полю"
+                    onClick={() => { const f = e.field; setModal(null); window.setTimeout(() => focusField(f), 70); }}
+                  >
+                    {e.message}
+                  </button>
+                </li>
+              ))}
             </ul>
           </div>
           <div class="modal-actions">
             <button class="btn btn--ghost" type="button" onClick={() => setModal(null)}>Отмена</button>
-            <button class="btn btn--soft" type="button" onClick={() => { const sec = sectionForField(modal.errors[0]?.field || ''); setModal(null); window.setTimeout(() => goToSection(sec), 60); }}>К первому полю</button>
+            <button class="btn btn--soft" type="button" onClick={() => { const f = modal.errors[0]?.field || ''; setModal(null); window.setTimeout(() => focusField(f), 70); }}>К первому полю</button>
             <button class="btn btn--accent" type="button" onClick={() => { const run = modal.run; setModal(null); run(); }}>Скачать всё равно</button>
+          </div>
+        </Modal>
+      ) : null}
+
+      {modal?.kind === 'import-choice' ? (
+        <Modal title="Импортировать файлы проекта?" onClose={() => setModal(null)}>
+          <div class="modal-body">
+            <p class="modal-text">
+              В библиотеке уже есть файлы ({plural(library.files.length, 'файл', 'файла', 'файлов')}). В выбранных файлах — {plural(modal.incoming.length, 'файл', 'файла', 'файлов')} проекта.
+              Добавить их к текущим (совпадающие получат пометку «копия») или заменить библиотеку? Настройки, шаблоны и справочник компетенций сохранятся.
+            </p>
+          </div>
+          <div class="modal-actions">
+            <button class="btn btn--ghost" type="button" onClick={() => setModal(null)}>Отмена</button>
+            <button class="btn btn--soft" type="button" onClick={() => { const inc = modal.incoming; setModal(null); commitImport(inc, 'add'); }}>Добавить файлы</button>
+            <button class="btn btn--danger" type="button" onClick={() => { const inc = modal.incoming; setModal(null); commitImport(inc, 'replace'); }}>Заменить библиотеку</button>
+          </div>
+        </Modal>
+      ) : null}
+
+      {modal?.kind === 'storage-error' ? (
+        <Modal title="Не удалось сохранить изменения" onClose={() => setModal(null)}>
+          <div class="modal-body">
+            <p class="modal-text">
+              Хранилище браузера переполнено, поэтому последние правки пока не записаны. Скачайте резервную копию и удалите лишние файлы или старые автоснапшоты в «Настройках».
+            </p>
+          </div>
+          <div class="modal-actions">
+            <button class="btn btn--ghost" type="button" onClick={() => setModal(null)}>Позже</button>
+            <button class="btn btn--accent" type="button" onClick={() => { downloadBackup(); setModal(null); }}>Скачать копию</button>
           </div>
         </Modal>
       ) : null}
@@ -1126,6 +1347,16 @@ export function App() {
             <button class="btn btn--accent" type="button" onClick={() => setModal(null)}>Понятно</button>
           </div>
         </Modal>
+      ) : null}
+
+      {dragging ? (
+        <div class="drop-overlay" aria-hidden="true">
+          <div class="drop-overlay-card">
+            <Icon name="upload" size={28} />
+            <b>Отпустите файлы</b>
+            <span>JSON проекта или резервной копии, XLSX/CSV со списком студентов, шаблоны и справочник компетенций</span>
+          </div>
+        </div>
       ) : null}
 
       {toast ? (
@@ -1630,16 +1861,63 @@ function PackagePanel(props: {
 // ── модальные окна ──────────────────────────────────────────────────────────
 
 function Modal(props: { title: string; onClose: () => void; children: ComponentChildren; wide?: boolean; xl?: boolean }) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(props.onClose);
+  closeRef.current = props.onClose;
   useEffect(() => {
+    const back = document.activeElement as HTMLElement | null;
+    const root = rootRef.current;
+    const getFocusable = () => {
+      if (!root) return [] as HTMLElement[];
+      return Array.from(
+        root.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((el) => el.offsetParent !== null || el === document.activeElement);
+    };
+    const focusTimer = window.setTimeout(() => {
+      if (!root) return;
+      if (root.contains(document.activeElement)) return;
+      const list = getFocusable();
+      (list[0] || root).focus({ preventScroll: true });
+    }, 30);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
-        props.onClose();
+        closeRef.current();
+        return;
+      }
+      if (e.key !== 'Tab' || !root) return;
+      const list = getFocusable();
+      if (!list.length) {
+        e.preventDefault();
+        root.focus();
+        return;
+      }
+      const first = list[0];
+      const last = list[list.length - 1];
+      const active = document.activeElement as HTMLElement | null;
+      if (e.shiftKey) {
+        if (active === first || !root.contains(active)) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else if (active === last || !root.contains(active)) {
+        e.preventDefault();
+        first.focus();
       }
     };
     window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [props.onClose]);
+    return () => {
+      window.clearTimeout(focusTimer);
+      window.removeEventListener('keydown', onKey, true);
+      if (back && back.isConnected && typeof back.focus === 'function') {
+        window.setTimeout(() => {
+          if (back.isConnected) back.focus({ preventScroll: true });
+        }, 0);
+      }
+    };
+  }, []);
   return (
     <div
       class="modal-back"
@@ -1647,7 +1925,14 @@ function Modal(props: { title: string; onClose: () => void; children: ComponentC
         if (e.target === e.currentTarget) props.onClose();
       }}
     >
-      <div class={`modal${props.wide ? ' modal--wide' : ''}${props.xl ? ' modal--xl' : ''}`} role="dialog" aria-modal="true" aria-label={props.title}>
+      <div
+        ref={rootRef}
+        tabIndex={-1}
+        class={`modal${props.wide ? ' modal--wide' : ''}${props.xl ? ' modal--xl' : ''}`}
+        role="dialog"
+        aria-modal="true"
+        aria-label={props.title}
+      >
         <div class="modal-head">
           <h3>{props.title}</h3>
           <button class="icon-btn modal-x" type="button" aria-label="Закрыть" onClick={props.onClose}>
@@ -1707,14 +1992,17 @@ function ConfirmModal(props: { title: string; text: string; actionLabel: string;
   );
 }
 
-function RosterImportModal(props: { existingFios: string[]; onImport: (text: string) => void; onClose: () => void }) {
-  const [value, setValue] = useState('');
+function RosterImportModal(props: { existingFios: string[]; onImport: (text: string) => void; onClose: () => void; initialText?: string }) {
+  const [value, setValue] = useState(props.initialText || '');
   const [error, setError] = useState('');
   const ref = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     ref.current?.focus();
   }, []);
+  useEffect(() => {
+    if (props.initialText != null) setValue(props.initialText);
+  }, [props.initialText]);
   const parsed = parseRoster(value);
   const similar: { fio: string; like: string }[] = [];
   for (const row of parsed) {

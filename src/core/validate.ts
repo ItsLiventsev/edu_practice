@@ -36,8 +36,15 @@ export function validateFlow(flow: Flow): Issue[] {
   return out;
 }
 
+function outsidePeriod(iso: string, from: string, to: string): boolean {
+  return compareIso(iso, from) < 0 || compareIso(iso, to) > 0;
+}
+
 export function validateStudent(flow: Flow, st: StudentRecord): Issue[] {
   const out: Issue[] = [];
+  const from = parseIso(flow.periodFrom);
+  const to = parseIso(flow.periodTo);
+  const periodOk = !!(from && to && compareIso(flow.periodFrom, flow.periodTo) <= 0);
   if (!st.fio.trim()) out.push({ level: 'error', field: 'fio', message: 'Укажите ФИО обучающегося' });
   if (!st.organization.name.trim()) {
     out.push({ level: 'warn', field: 'orgName', message: 'Не указана организация' });
@@ -49,11 +56,30 @@ export function validateStudent(flow: Flow, st: StudentRecord): Issue[] {
   if (!st.summary.trim()) out.push({ level: 'warn', field: 'summary', message: 'Не заполнено краткое содержание задания' });
   const plan = st.schedule.filter((s) => s.work.trim());
   if (!plan.length) out.push({ level: 'warn', field: 'schedule', message: 'Календарный план пуст' });
-  else if (plan.some((s) => !s.start || !s.end)) {
-    out.push({ level: 'warn', field: 'schedule', message: 'В календарном плане не у всех пунктов заполнены даты' });
+  else {
+    if (plan.some((s) => !s.start || !s.end)) {
+      out.push({ level: 'warn', field: 'schedule', message: 'В календарном плане не у всех пунктов заполнены даты' });
+    }
+    if (plan.some((s) => s.start && s.end && compareIso(s.start, s.end) > 0)) {
+      out.push({ level: 'warn', field: 'schedule', message: 'В календарном плане есть пункты, где дата окончания раньше даты начала' });
+    }
+    if (periodOk && plan.some((s) => (!!s.start && outsidePeriod(s.start, flow.periodFrom, flow.periodTo)) || (!!s.end && outsidePeriod(s.end, flow.periodFrom, flow.periodTo)))) {
+      out.push({ level: 'warn', field: 'schedule', message: 'В календарном плане есть даты за пределами периода практики' });
+    }
   }
   const works = st.diary.filter((d) => d.work.trim());
   if (!works.length) out.push({ level: 'warn', field: 'diary', message: 'Дневник практики пуст' });
+  else {
+    if (works.some((d) => !d.start || !d.end)) {
+      out.push({ level: 'warn', field: 'diary', message: 'В дневнике не у всех записей заполнены даты' });
+    }
+    if (works.some((d) => d.start && d.end && compareIso(d.start, d.end) > 0)) {
+      out.push({ level: 'warn', field: 'diary', message: 'В дневнике есть записи, где дата окончания раньше даты начала' });
+    }
+    if (periodOk && works.some((d) => (!!d.start && outsidePeriod(d.start, flow.periodFrom, flow.periodTo)) || (!!d.end && outsidePeriod(d.end, flow.periodFrom, flow.periodTo)))) {
+      out.push({ level: 'warn', field: 'diary', message: 'В дневнике есть записи за пределами периода практики' });
+    }
+  }
   const set = getCompetenceSet(flow.specialtyCode, flow.pmCode);
   const gradeCount = [...set.pk, ...set.ok].filter((c) => {
     const map = set.pk.some((p) => p.code === c.code) ? st.pkGrades : st.okGrades;
@@ -63,7 +89,11 @@ export function validateStudent(flow: Flow, st: StudentRecord): Issue[] {
   if (!gradeCount) out.push({ level: 'warn', field: 'grades', message: 'Оценки ПК/ОК не выставлены' });
   const att = attendanceInfo(flow, st);
   if (att.mismatch) {
-    out.push({ level: 'warn', field: 'attendDays', message: `Количество выходов в характеристике () не совпадает с табелем ()` });
+    out.push({
+      level: 'warn',
+      field: 'attendDays',
+      message: `Количество выходов в характеристике (${st.characteristic.attendDays}) не совпадает с табелем (${att.tabyel})`,
+    });
   }
   if (!st.characteristic.special.trim() && !st.characteristic.incentives.trim()) {
     out.push({ level: 'warn', field: 'special', message: 'Не заполнены особые показатели характеристики' });
