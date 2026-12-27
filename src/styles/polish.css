@@ -521,3 +521,62 @@ table.tabyel-table { min-width: 1280px; table-layout: fixed; }
 }
 
 .doc-sheet div.doc-caption { text-align: center; font-size: 10px; color: #333; margin: -2px 0 8px; }
+
+/* ── Волна 1–2: печать, синхронизация, массовые операции, сводка, шаблоны ── */
+.preview-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.summary-open { margin-top: 10px; width: 100%; justify-content: center; }
+.tpl-box { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); display: grid; gap: 8px; }
+.tpl-row { display: flex; gap: 6px; align-items: center; }
+.tpl-row .input { flex: 1; min-width: 0; }
+.tpl-actions { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.tpl-actions .btn--sm { min-height: 0; padding: 2px 0; font-size: 12.5px; }
+.tpl-del { color: var(--clay); }
+.sync-warn { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--ochre) 42%, var(--line)); border-radius: 12px; background: var(--ochre-soft); font-size: 13px; line-height: 1.45; color: var(--ink-2); }
+.sync-warn .btn { margin-left: auto; }
+.tabyel-sync-note { margin-top: 0; }
+.grade-avg { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); font-size: 13px; line-height: 1.45; }
+.grade-avg b { color: var(--ink); }
+.tabyel-th .tabyel-daynum { display: block; font-size: 11px; }
+.tabyel-wd { display: block; font-size: 9px; font-weight: 500; color: var(--muted); text-transform: lowercase; line-height: 1.1; }
+.tabyel-th.is-wk, .tabyel-td.is-wk { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.tabyel-th.is-hol, .tabyel-td.is-hol { background: var(--clay-soft); }
+.tabyel-mass { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+.tabyel-mass-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tabyel-mass-day { width: auto; min-width: 110px; max-width: 190px; }
+.tabyel-weeks { display: none; }
+@media (max-width: 640px) {
+  .tabyel-wrap { display: none; }
+  .tabyel-weeks { display: grid; gap: 10px; }
+}
+.tabyel-week { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); overflow: hidden; }
+.tabyel-week-title { padding: 8px 12px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); background: var(--sunk); }
+.tabyel-week-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; border-top: 1px solid var(--line); }
+.tabyel-week-row.is-out { opacity: .45; }
+.tabyel-week-row.is-wk .tabyel-week-day { color: var(--muted); }
+.tabyel-week-row.is-hol .tabyel-week-day { color: var(--clay); }
+.tabyel-week-day { font-size: 13px; color: var(--ink-2); }
+.tabyel-week-day b { font-family: var(--mono); font-size: 12px; margin-right: 4px; }
+.validation-list { margin: 0; padding-left: 20px; font-size: 13.5px; line-height: 1.55; color: var(--ink-2); display: grid; gap: 4px; }
+.import-warn { border: 1px solid color-mix(in srgb, var(--ochre) 45%, var(--line)); background: var(--ochre-soft); border-radius: 12px; padding: 10px 12px; font-size: 12.5px; line-height: 1.45; display: grid; gap: 4px; margin-top: 6px; }
+.import-warn ul { margin: 0; padding-left: 18px; }
+.summary-bulk { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.summary-sheet .sum-ok { color: #1d7a3a; font-weight: 700; }
+.summary-sheet .sum-no { color: #b33; }
+.snap-list { display: grid; gap: 6px; margin-top: 6px; }
+.snap-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12.5px; color: var(--muted); }
+@media print {
+  @page { size: A4; margin: 10mm; }
+  html, body { height: auto !important; overflow: visible !important; background: #fff !important; }
+  .app-shell { display: block !important; height: auto !important; overflow: visible !important; background: #fff !important; }
+  .app-shell > *:not(.modal-back) { display: none !important; }
+  .modal-back { position: static !important; display: block !important; background: #fff !important; padding: 0 !important; overflow: visible !important; }
+  .modal { width: 100% !important; max-width: none !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; margin: 0 !important; background: #fff !important; }
+  .modal-head, .preview-bar, .summary-bulk, .modal-actions, .toast { display: none !important; }
+  .preview-scroll { max-height: none !important; overflow: visible !important; border: 0 !important; background: #fff !important; padding: 0 !important; }
+  .doc-sheet { width: 100% !important; max-width: none !important; margin: 0 !important; padding: 0 !important; box-shadow: none !important; border-radius: 0 !important; break-after: page; page-break-after: always; font-size: 11pt; }
+  .doc-sheet:last-child { break-after: auto; page-break-after: auto; }
+  .doc-scroll-x { overflow: visible !important; }
+  .tabyel-doc { min-width: 0 !important; width: 100% !important; font-size: 7pt !important; }
+  .summary-table { font-size: 8.5pt !important; }
+  .summary-sheet .sum-ok { color: #1d7a3a !important; }
+}

@@ -1,10 +1,10 @@
-import { applyTemplateToStudent, createProject, createStudent, normalizeProject } from '../core/defaults';
+import { applyTemplateToStudent, cloneOrganization, cloneSchedule, createProject, createStudent, normalizeProject } from '../core/defaults';
 import { distributeSchedule, diaryFromSchedule } from '../core/plan';
 import { shortFio } from '../core/fio';
-import { getCompetenceSet } from '../core/competencies';
+import { getCompetenceSet, normalizeCompetenceSets } from '../core/competencies';
 import { parseRoster } from '../core/roster';
 import { uid } from '../core/types';
-import type { ProjectState, Role, StudentRecord } from '../core/types';
+import type { CompetenceSetDef, PracticeTemplateDef, ProjectState, Role, StudentRecord } from '../core/types';
 import { validateFlow, validateStudent } from '../core/validate';
 
 export interface RecentEntry {
@@ -24,9 +24,134 @@ export interface Library {
   files: ProjectState[];
   lastFileId: string | null;
   ui: LibraryUI;
+  /** Библиотека шаблонов практик/заданий. */
+  templates: PracticeTemplateDef[];
+  /** Пользовательский справочник компетенций (JSON-наборы). */
+  competenceSets: CompetenceSetDef[];
 }
 
-const STORAGE_KEY = 'formulyar.library.v1';
+export const STORAGE_KEY = 'formulyar.library.v1';
+const SNAP_KEY = 'formulyar.snapshots.v1';
+
+function normTemplates(raw: unknown): PracticeTemplateDef[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((t: any) => t && typeof t === 'object' && t.id && t.name)
+    .map((t: any) => ({
+      id: String(t.id),
+      name: String(t.name),
+      createdAt: Number(t.createdAt) || Date.now(),
+      kind: ['учебная', 'производственная', 'преддипломная'].includes(t.kind) ? t.kind : undefined,
+      specialtyCode: String(t.specialtyCode || ''),
+      specialtyName: String(t.specialtyName || ''),
+      pmCode: String(t.pmCode || ''),
+      pmName: String(t.pmName || ''),
+      course: String(t.course || ''),
+      hours: Number.isFinite(Number(t.hours)) ? Number(t.hours) : undefined,
+      organization: t.organization ? cloneOrganization(t.organization) : undefined,
+      topic: String(t.topic || ''),
+      summary: String(t.summary || ''),
+      schedule: Array.isArray(t.schedule) ? cloneSchedule(t.schedule, false) : [],
+      special: String(t.special || ''),
+    }));
+}
+
+function normCompetenceSets(raw: unknown): CompetenceSetDef[] {
+  return normalizeCompetenceSets(raw).map((s) => ({ specialtyCode: s.specialtyCode, pmCode: s.pmCode, title: s.title, pk: s.pk || [], ok: s.ok || [] }));
+}
+
+export function templateFromFile(file: ProjectState, name: string): PracticeTemplateDef {
+  const f = file.flow;
+  const st = file.students.find((s) => s.id === file.activeStudentId) || file.students[0];
+  return {
+    id: `tpl-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    name: (name || '').trim() || f.title || 'Шаблон',
+    createdAt: Date.now(),
+    kind: f.kind,
+    specialtyCode: f.specialtyCode,
+    specialtyName: f.specialtyName,
+    pmCode: f.pmCode,
+    pmName: f.pmName,
+    course: f.course,
+    hours: f.hours,
+    organization: cloneOrganization(f.organization),
+    topic: f.template.topic || st?.topic || '',
+    summary: f.template.summary || st?.summary || '',
+    schedule: cloneSchedule(f.template.schedule.length ? f.template.schedule : st?.schedule || []),
+    special: f.template.special || st?.characteristic.special || '',
+  };
+}
+
+/** Применяет шаблон к файлу: поля потока, шаблон и активный студент (дневник и оценки не трогаются). */
+export function applyTemplateToFile(file: ProjectState, tpl: PracticeTemplateDef): ProjectState {
+  const now = Date.now();
+  const flow: ProjectState['flow'] = {
+    ...file.flow,
+    ...(tpl.kind ? { kind: tpl.kind } : {}),
+    specialtyCode: tpl.specialtyCode || file.flow.specialtyCode,
+    specialtyName: tpl.specialtyName || file.flow.specialtyName,
+    pmCode: tpl.pmCode || file.flow.pmCode,
+    pmName: tpl.pmName || file.flow.pmName,
+    course: tpl.course || file.flow.course,
+    hours: tpl.hours ?? file.flow.hours,
+    organization: tpl.organization ? cloneOrganization(tpl.organization) : file.flow.organization,
+    template: {
+      topic: tpl.topic,
+      summary: tpl.summary,
+      schedule: cloneSchedule(tpl.schedule),
+      diary: file.flow.template.diary,
+      special: tpl.special,
+    },
+    updatedAt: now,
+  };
+  const students = file.students.map((s) =>
+    s.id === file.activeStudentId
+      ? {
+          ...s,
+          topic: tpl.topic,
+          summary: tpl.summary,
+          schedule: cloneSchedule(tpl.schedule),
+          ...(tpl.organization ? { organization: cloneOrganization(tpl.organization) } : {}),
+          characteristic: { ...s.characteristic, special: tpl.special || s.characteristic.special },
+          updatedAt: now,
+        }
+      : s,
+  );
+  return { ...file, flow, students, updatedAt: now };
+}
+
+export interface FileSnapshot {
+  at: number;
+  data: ProjectState;
+}
+
+export function loadSnapshots(fileId: string | null): FileSnapshot[] {
+  if (!fileId) return [];
+  try {
+    const all = JSON.parse(localStorage.getItem(SNAP_KEY) || '{}');
+    return Array.isArray(all[fileId]) ? all[fileId] : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveSnapshot(fileId: string, file: ProjectState, max = 8): FileSnapshot[] {
+  try {
+    const all = JSON.parse(localStorage.getItem(SNAP_KEY) || '{}');
+    const arr: FileSnapshot[] = Array.isArray(all[fileId]) ? all[fileId] : [];
+    const json = JSON.stringify(file);
+    const last = arr[arr.length - 1];
+    if (!last || JSON.stringify(last.data) !== json) {
+      arr.push({ at: Date.now(), data: JSON.parse(json) });
+      while (arr.length > max) arr.shift();
+      all[fileId] = arr;
+      localStorage.setItem(SNAP_KEY, JSON.stringify(all));
+    }
+    return arr;
+  } catch {
+    return [];
+  }
+}
 
 export function defaultUI(): LibraryUI {
   return {
@@ -38,7 +163,7 @@ export function defaultUI(): LibraryUI {
 }
 
 export function emptyLibrary(): Library {
-  return { version: 1, files: [], lastFileId: null, ui: defaultUI() };
+  return { version: 1, files: [], lastFileId: null, ui: defaultUI(), templates: [], competenceSets: [] };
 }
 
 export function loadLibrary(): Library {
@@ -49,7 +174,7 @@ export function loadLibrary(): Library {
     // старый одиночный проект
     if (data && data.flow && Array.isArray(data.students)) {
       const file = normalizeProject(data);
-      return { version: 1, files: [file], lastFileId: file.flow.id, ui: defaultUI() };
+      return { version: 1, files: [file], lastFileId: file.flow.id, ui: defaultUI(), templates: normTemplates(data.templates), competenceSets: normCompetenceSets(data.competenceSets) };
     }
     if (!data || !Array.isArray(data.files)) return emptyLibrary();
     const files: ProjectState[] = [];
@@ -68,7 +193,7 @@ export function loadLibrary(): Library {
       theme: data.ui?.theme === 'dark' ? 'dark' : 'light',
     };
     const lastFileId = files.some((f) => f.flow.id === data.lastFileId) ? data.lastFileId : null;
-    return { version: 1, files, lastFileId, ui };
+    return { version: 1, files, lastFileId, ui, templates: normTemplates(data.templates), competenceSets: normCompetenceSets(data.competenceSets) };
   } catch {
     return emptyLibrary();
   }

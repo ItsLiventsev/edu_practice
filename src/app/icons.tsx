@@ -1,11 +1,11 @@
-import type { JSX } from 'preact';
+﻿import type { JSX } from 'preact';
 
 export type IconName =
   | 'menu' | 'panel' | 'search' | 'plus' | 'more' | 'pin' | 'edit' | 'copy' | 'trash'
   | 'download' | 'upload' | 'chevron-down' | 'chevron-right' | 'chevron-left' | 'sun' | 'moon'
   | 'x' | 'check' | 'arrow-right' | 'arrow-left' | 'refresh' | 'settings' | 'cap' | 'users'
   | 'doc' | 'sheet' | 'file' | 'folder' | 'home' | 'clock' | 'alert' | 'sparkle' | 'pin-off'
-  | 'help' | 'external' | 'eye';
+  | 'help' | 'external' | 'eye' | 'printer';
 
 function paths(name: IconName): JSX.Element {
   switch (name) {
@@ -45,6 +45,7 @@ function paths(name: IconName): JSX.Element {
     case 'help': return <><circle cx="12" cy="12" r="9" /><path d="M9.3 9.2a2.8 2.8 0 0 1 5.4 1c0 1.8-2.7 2.2-2.7 4" /><path d="M12 17.2h.01" /></>;
     case 'external': return <><path d="M14 4h6v6" /><path d="M20 4L11 13" /><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></>;
     case 'eye': return <><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" /><circle cx="12" cy="12" r="3" /></>;
+    case 'printer': return <><path d="M6 9V3h12v6" /><path d="M6 18H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2" /><rect x="6" y="14" width="12" height="7" rx="1" /></>;
     default: return <circle cx="12" cy="12" r="8" />;
   }
 }

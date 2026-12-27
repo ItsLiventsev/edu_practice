@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+﻿import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
-import type { DocKind, ProjectState, Role, StudentRecord } from '../core/types';
+import type { CompetenceSetDef, DocKind, PracticeTemplateDef, ProjectState, Role, StudentRecord } from '../core/types';
 import {
   buildFlowPackage,
   buildSingleDocFile,
@@ -11,22 +11,31 @@ import {
 } from '../core/package';
 import { buildTabyelWorkbook } from '../core/xlsx/tabyel';
 import { createStudent, normalizeProject } from '../core/defaults';
-import { getCompetenceSet } from '../core/competencies';
+import { builtinCompetenceSets, getCompetenceSet, normalizeCompetenceSets, setCustomCompetenceSets } from '../core/competencies';
 import { parseRoster } from '../core/roster';
+import { findSimilarFios } from '../core/similar';
+import { readXlsxRows, rowsToRosterText } from '../core/xlsx/reader';
+import { studentAverage } from '../core/grades';
+import { studentStatus, validateFlow, validateStudent } from '../core/validate';
 import {
   applyTemplateToAll,
+  applyTemplateToFile,
   demoFile,
   duplicateFile,
   fileMeta,
   fileSearchText,
   fileKindLabel,
   loadLibrary,
+  loadSnapshots,
   mergeRoster,
   newFile,
   persistLibrary,
   plural,
   roleLabel,
+  saveSnapshot,
+  STORAGE_KEY,
   summarizeFile,
+  templateFromFile,
   touchRecent,
   updateStudentIn,
   type Library,
@@ -35,8 +44,9 @@ import {
 import { Icon, type IconName } from './icons';
 import { RolePicker } from './RolePicker';
 import { Sidebar } from './Sidebar';
-import { Field, FlowEditor, SectionCard, StudentEditor } from './editors';
-import { HelpContent, PrivacyContent, TermsContent } from './info';
+import { Field, FlowEditor, GRADE_OPTIONS, SectionCard, StudentEditor } from './editors';
+import { APP_VERSION, ChangelogContent, HelpContent, PrivacyContent, TermsContent } from './info';
+import { CompetencesContent, SummaryContent, TemplateSaveContent, TemplatesBox } from './extra';
 import { AssignmentPreview, AttestationPreview, CharacteristicPreview, DiaryPreview, TabyelPreview } from './Previews';
 import { DOC_TITLES } from '../core/docx';
 
@@ -79,6 +89,12 @@ type ModalState =
   | { kind: 'terms' }
   | { kind: 'preview'; doc: DocKind }
   | { kind: 'tabyel' }
+  | { kind: 'validation'; errors: { field: string; message: string }[]; total: number; run: () => void }
+  | { kind: 'external-change' }
+  | { kind: 'template-save' }
+  | { kind: 'competences' }
+  | { kind: 'summary' }
+  | { kind: 'changelog' }
   | null;
 
 interface ToastState {
@@ -98,9 +114,23 @@ export function App() {
   const [topMenu, setTopMenu] = useState(false);
   const [rosterQuery, setRosterQuery] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const tplInputRef = useRef<HTMLInputElement>(null);
   const toastTimer = useRef<number | null>(null);
   const topMenuRef = useRef<HTMLDivElement>(null);
   const initialLibraryRef = useRef<Library>(library);
+  const libRef = useRef<Library>(library);
+  libRef.current = library;
+  const prevLibRef = useRef<Library>(library);
+  const undoStack = useRef<Library[]>([]);
+  const redoStack = useRef<Library[]>([]);
+  const skipHistoryRef = useRef(false);
+  const dirtyRef = useRef(false);
+  const conflictLibRef = useRef<Library | null>(null);
+  const [histTick, setHistTick] = useState(0);
+  const [snapshots, setSnapshots] = useState<{ at: number }[]>([]);
+
+  // пользовательский справочник компетенций доступен генераторам синхронно
+  setCustomCompetenceSets(library.competenceSets || []);
 
   const theme = library.ui.theme;
 
@@ -116,8 +146,26 @@ export function App() {
     const t = window.setTimeout(() => {
       const ok = persistLibrary(library);
       setStatus(ok ? 'saved' : 'error');
+      if (ok) dirtyRef.current = false;
     }, 240);
     return () => window.clearTimeout(t);
+  }, [library]);
+
+  // история изменений для Undo/Redo
+  useEffect(() => {
+    if (skipHistoryRef.current) {
+      skipHistoryRef.current = false;
+      prevLibRef.current = library;
+      return;
+    }
+    if (prevLibRef.current !== library) {
+      undoStack.current.push(prevLibRef.current);
+      if (undoStack.current.length > 30) undoStack.current.shift();
+      redoStack.current = [];
+      prevLibRef.current = library;
+      dirtyRef.current = true;
+      setHistTick((v) => v + 1);
+    }
   }, [library]);
 
   const showToast = (text: string, kind?: 'error') => {
@@ -126,12 +174,92 @@ export function App() {
     toastTimer.current = window.setTimeout(() => setToast(null), kind === 'error' ? 5200 : 3000);
   };
 
+  const applyUndo = () => {
+    const prev = undoStack.current.pop();
+    if (!prev) return;
+    redoStack.current.push(libRef.current);
+    skipHistoryRef.current = true;
+    setLibrary(prev);
+    setHistTick((v) => v + 1);
+    showToast('Действие отменено');
+  };
+  const applyRedo = () => {
+    const next = redoStack.current.pop();
+    if (!next) return;
+    undoStack.current.push(libRef.current);
+    skipHistoryRef.current = true;
+    setLibrary(next);
+    setHistTick((v) => v + 1);
+    showToast('Действие повторено');
+  };
+
+  // Ctrl+Z / Ctrl+Y (вне полей ввода — там работает родная отмена)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      const tag = t?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || t?.isContentEditable) return;
+      const k = e.key.toLowerCase();
+      if (k === 'z' && !e.shiftKey) { e.preventDefault(); undoStack.current.length && applyUndo(); }
+      else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); redoStack.current.length && applyRedo(); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // предупреждение при закрытии, если есть несохранённые правки
+  useEffect(() => {
+    const onBefore = (e: BeforeUnloadEvent) => {
+      if (dirtyRef.current) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', onBefore);
+    return () => window.removeEventListener('beforeunload', onBefore);
+  }, []);
+
+  // изменения из другой вкладки
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== STORAGE_KEY) return;
+      const incoming = loadLibrary();
+      if (dirtyRef.current) {
+        conflictLibRef.current = incoming;
+        setModal({ kind: 'external-change' });
+        return;
+      }
+      skipHistoryRef.current = true;
+      prevLibRef.current = incoming;
+      setLibrary(incoming);
+      setToast({ text: 'Библиотека обновлена из другой вкладки', key: Date.now() });
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
+
   const activeFile: ProjectState | null = activeId
     ? library.files.find((f) => f.flow.id === activeId) || null
     : null;
   const activeStudent: StudentRecord | null = activeFile
     ? activeFile.students.find((s) => s.id === activeFile.activeStudentId) || activeFile.students[0] || null
     : null;
+  // автоснапшоты активного файла
+  useEffect(() => {
+    setSnapshots(loadSnapshots(activeId));
+  }, [activeId]);
+
+  useEffect(() => {
+    if (!activeFile) return;
+    const t = window.setTimeout(() => {
+      const list = saveSnapshot(activeFile.flow.id, activeFile);
+      setSnapshots(list.map((x) => ({ at: x.at })));
+    }, 1200);
+    return () => window.clearTimeout(t);
+  }, [activeFile]);
+
 
   const mutateFile = (id: string, updater: (f: ProjectState) => ProjectState) => {
     setLibrary((prev) => ({
@@ -358,7 +486,7 @@ export function App() {
     }
   };
 
-  const downloadPackage = () => {
+  const downloadPackageRaw = () => {
     if (!activeFile || !activeStudent) return;
     if (activeFile.role === 'teacher') {
       runDownload('package', () => buildFlowPackage(activeFile), 'application/zip', 'Пакет группы собран и скачан');
@@ -367,12 +495,12 @@ export function App() {
     }
   };
 
-  const downloadDoc = (kind: DocKind) => {
+  const downloadDocRaw = (kind: DocKind) => {
     if (!activeFile || !activeStudent) return;
     runDownload(`doc-${kind}`, async () => buildSingleDocFile(activeFile.flow, activeStudent, activeFile.role, kind), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
   };
 
-  const downloadTabyel = () => {
+  const downloadTabyelRaw = () => {
     if (!activeFile || !activeStudent) return;
     if (activeFile.role === 'teacher') {
       runDownload('tabyel', () => {
@@ -402,6 +530,120 @@ export function App() {
 
   const onTheme = () => {
     setLibrary((prev) => ({ ...prev, ui: { ...prev.ui, theme: prev.ui.theme === 'dark' ? 'light' : 'dark' } }));
+  };
+
+  const goToSection = (id: string) => {
+    const sc = document.getElementById('scroller');
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (sc) {
+      const top = el.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop - 16;
+      sc.scrollTo({ top: Math.max(0, top), behavior: 'instant' });
+    } else el.scrollIntoView({ block: 'start' });
+    window.setTimeout(() => el.querySelector<HTMLElement>('input, select, textarea')?.focus({ preventScroll: true }), 60);
+  };
+  const sectionForField = (field: string): string => {
+    if (['fio', 'orgName', 'orgSupervisor'].includes(field)) return 'sec-person';
+    if (['topic', 'summary', 'schedule'].includes(field)) return 'sec-assignment';
+    if (field === 'diary') return 'sec-diary';
+    if (field === 'grades') return 'sec-attestation';
+    if (['attendDays', 'special', 'incentives'].includes(field)) return 'sec-characteristic';
+    return 'sec-practice';
+  };
+  const guardDownload = (run: () => void, scope: 'active' | 'flow' = 'active') => {
+    if (!activeFile) return;
+    const targets = scope === 'flow' && activeFile.role === 'teacher' ? activeFile.students : activeStudent ? [activeStudent] : [];
+    const issues = [...validateFlow(activeFile.flow), ...targets.flatMap((st) => validateStudent(activeFile.flow, st))].filter((i) => i.level === 'error');
+    if (!issues.length) { run(); return; }
+    setModal({ kind: 'validation', errors: issues.slice(0, 8), total: issues.length, run });
+  };
+  const downloadPackage = () => guardDownload(downloadPackageRaw, activeFile?.role === 'teacher' ? 'flow' : 'active');
+  const downloadDoc = (kind: DocKind) => guardDownload(() => downloadDocRaw(kind));
+  const downloadTabyel = () => guardDownload(downloadTabyelRaw, activeFile?.role === 'teacher' ? 'flow' : 'active');
+
+  const saveTemplate = (name: string) => {
+    if (!activeFile) return;
+    const tpl = templateFromFile(activeFile, name);
+    setLibrary((prev) => ({ ...prev, templates: [...(prev.templates || []), tpl] }));
+    setModal(null);
+    showToast(`Шаблон «${tpl.name}» сохранён`);
+  };
+  const applyTemplateById = (id: string) => {
+    if (!activeFile) return;
+    const tpl = (library.templates || []).find((t) => t.id === id);
+    if (!tpl) return;
+    mutateFile(activeFile.flow.id, (f) => applyTemplateToFile(f, tpl));
+    showToast(`Шаблон «${tpl.name}» применён`);
+  };
+  const deleteTemplate = (id: string) => {
+    const tpl = (library.templates || []).find((t) => t.id === id);
+    if (!tpl) return;
+    setModal({ kind: 'confirm', title: 'Удалить шаблон?', text: `Шаблон «${tpl.name}» будет удалён из библиотеки. Файлы и документы не изменятся.`, actionLabel: 'Удалить шаблон', run: () => { setLibrary((prev) => ({ ...prev, templates: (prev.templates || []).filter((t) => t.id !== id) })); showToast('Шаблон удалён'); } });
+  };
+  const exportTemplates = () => {
+    const data = new TextEncoder().encode(JSON.stringify({ version: 1, templates: library.templates || [] }, null, 2));
+    downloadBytes('formulyar-shablony.json', data, 'application/json');
+    showToast('Шаблоны экспортированы в JSON');
+  };
+  const handleImportTemplates = async (files: FileList | File[]) => {
+    try {
+      const incoming: PracticeTemplateDef[] = [];
+      for (const f of Array.from(files)) {
+        const data = JSON.parse(await readFileText(f));
+        const arr = Array.isArray(data) ? data : Array.isArray(data?.templates) ? data.templates : data?.id && data?.name ? [data] : [];
+        for (const t of arr) {
+          if (!t || typeof t !== 'object' || !t.name) continue;
+          incoming.push({
+            ...t,
+            id: `tpl-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+            createdAt: Date.now(),
+            schedule: Array.isArray(t.schedule) ? t.schedule : [],
+            topic: String(t.topic || ''),
+            summary: String(t.summary || ''),
+            special: String(t.special || ''),
+          });
+        }
+      }
+      if (!incoming.length) { showToast('В файле не найдено шаблонов', 'error'); return; }
+      setLibrary((prev) => ({ ...prev, templates: [...(prev.templates || []), ...incoming] }));
+      showToast(`Импортировано шаблонов: ${incoming.length}`);
+    } catch {
+      showToast('Не удалось прочитать файл шаблонов', 'error');
+    }
+  };
+  const restoreSnapshot = (index: number) => {
+    if (!activeFile) return;
+    const list = loadSnapshots(activeFile.flow.id);
+    const snap = list[index];
+    if (!snap) return;
+    setModal({
+      kind: 'confirm',
+      title: 'Восстановить версию?',
+      text: `Файл «${activeFile.flow.title}» будет заменён версией от ${new Date(snap.at).toLocaleString('ru-RU')}. Текущие данные сохранятся в истории версий.`,
+      actionLabel: 'Восстановить',
+      run: () => {
+        saveSnapshot(activeFile.flow.id, activeFile);
+        mutateFile(activeFile.flow.id, () => ({ ...snap.data, updatedAt: Date.now() }));
+        setSnapshots(loadSnapshots(activeFile.flow.id).map((x) => ({ at: x.at })));
+        showToast('Версия восстановлена');
+      },
+    });
+  };
+  const applyBulkGradesAll = (grade: number) => {
+    if (!activeFile) return;
+    updateActive((f) => ({
+      ...f,
+      students: f.students.map((st) => {
+        const set = getCompetenceSet(f.flow.specialtyCode, f.flow.pmCode);
+        const pkGrades = { ...st.pkGrades };
+        const okGrades = { ...st.okGrades };
+        for (const c of set.pk) pkGrades[c.code] = grade;
+        for (const c of set.ok) okGrades[c.code] = grade;
+        return { ...st, pkGrades, okGrades, updatedAt: Date.now() };
+      }),
+      updatedAt: Date.now(),
+    }));
+    showToast(`Оценка ${grade} проставлена всем студентам`);
   };
 
   const askDeleteAll = () => {
@@ -571,6 +813,13 @@ export function App() {
               onRename={() => setModal({ kind: 'rename', fileId: activeFile.flow.id })}
               onPreviewDoc={(doc) => setModal({ kind: 'preview', doc })}
               onOpenTabyel={() => setModal({ kind: 'tabyel' })}
+              templates={library.templates || []}
+              onSaveTemplate={() => setModal({ kind: 'template-save' })}
+              onApplyTemplate={applyTemplateById}
+              onDeleteTemplate={deleteTemplate}
+              onExportTemplates={exportTemplates}
+              onImportTemplates={() => tplInputRef.current?.click()}
+              onOpenSummary={() => setModal({ kind: 'summary' })}
             />
           ) : (
             <RolePicker
@@ -607,6 +856,19 @@ export function App() {
         onChange={(e) => {
           const files = (e.currentTarget as HTMLInputElement).files;
           if (files && files.length) handleImportFiles(files);
+          (e.currentTarget as HTMLInputElement).value = '';
+        }}
+      />
+
+      <input
+        ref={tplInputRef}
+        type="file"
+        accept=".json,application/json"
+        multiple
+        style={{ display: 'none' }}
+        onChange={(e) => {
+          const files = (e.currentTarget as HTMLInputElement).files;
+          if (files && files.length) handleImportTemplates(files);
           (e.currentTarget as HTMLInputElement).value = '';
         }}
       />
@@ -665,6 +927,7 @@ export function App() {
 
       {modal?.kind === 'roster-import' && activeFile ? (
         <RosterImportModal
+          existingFios={activeFile.students.map((s) => s.fio).filter(Boolean)}
           onClose={() => setModal(null)}
           onImport={(text) => {
             const res = mergeRoster(activeFile, text);
@@ -693,6 +956,11 @@ export function App() {
           onBackup={downloadBackup}
           onImport={() => { setModal(null); fileInputRef.current?.click(); }}
           onDeleteAll={askDeleteAll}
+          activeFile={activeFile}
+          snapshots={snapshots}
+          onRestoreSnapshot={restoreSnapshot}
+          onCompetences={() => setModal({ kind: 'competences' })}
+          onChangelog={() => setModal({ kind: 'changelog' })}
         />
       ) : null}
 
@@ -732,15 +1000,20 @@ export function App() {
         <Modal title={`Предпросмотр: ${DOC_TITLES[modal.doc]}`} onClose={() => setModal(null)} xl>
           <div class="preview-bar">
             <span class="preview-note">Предпросмотр перед скачиванием. В файле Word будет та же вёрстка и шрифты.</span>
-            <button
-              class="btn btn--accent btn--sm"
-              type="button"
-              onClick={() => downloadDoc(modal.doc)}
-              disabled={!!busy}
-            >
-              <Icon name="download" size={15} />
-              {busy === `doc-${modal.doc}` ? 'Скачиваю…' : 'Скачать DOCX'}
-            </button>
+            <div class="preview-actions">
+              <button class="btn btn--soft btn--sm" type="button" onClick={() => window.print()}>
+                <Icon name="printer" size={15} /> Печать
+              </button>
+              <button
+                class="btn btn--accent btn--sm"
+                type="button"
+                onClick={() => downloadDoc(modal.doc)}
+                disabled={!!busy}
+              >
+                <Icon name="download" size={15} />
+                {busy === `doc-${modal.doc}` ? 'Скачиваю…' : 'Скачать DOCX'}
+              </button>
+            </div>
           </div>
           <div class="preview-scroll">
             {modal.doc === 'assignment' ? <AssignmentPreview file={activeFile} student={activeStudent} /> : null}
@@ -755,13 +1028,92 @@ export function App() {
         <Modal title="Табель прохождения практики — предпросмотр" onClose={() => setModal(null)} xl>
           <div class="preview-bar">
             <span class="preview-note">Листы по организациям и месяцам — как в файле XLSX.</span>
-            <button class="btn btn--accent btn--sm" type="button" onClick={downloadTabyel} disabled={!!busy}>
-              <Icon name="download" size={15} />
-              {busy === 'tabyel' ? 'Собираю…' : 'Скачать XLSX'}
-            </button>
+            <div class="preview-actions">
+              <button class="btn btn--soft btn--sm" type="button" onClick={() => window.print()}>
+                <Icon name="printer" size={15} /> Печать
+              </button>
+              <button class="btn btn--accent btn--sm" type="button" onClick={downloadTabyel} disabled={!!busy}>
+                <Icon name="download" size={15} />
+                {busy === 'tabyel' ? 'Собираю…' : 'Скачать XLSX'}
+              </button>
+            </div>
           </div>
           <div class="preview-scroll">
             <TabyelPreview file={activeFile} student={activeStudent} />
+          </div>
+        </Modal>
+      ) : null}
+
+      {modal?.kind === 'validation' ? (
+        <Modal title="Есть ошибки в данных" onClose={() => setModal(null)}>
+          <div class="modal-body">
+            <p class="modal-text">
+              Найдено ошибок: <b>{modal.total}</b>. Если скачать сейчас, документы могут получиться неполными. Исправьте ошибки или скачайте как есть.
+            </p>
+            <ul class="validation-list">
+              {modal.errors.map((e, i) => <li key={i}>{e.message}</li>)}
+            </ul>
+          </div>
+          <div class="modal-actions">
+            <button class="btn btn--ghost" type="button" onClick={() => setModal(null)}>Отмена</button>
+            <button class="btn btn--soft" type="button" onClick={() => { const sec = sectionForField(modal.errors[0]?.field || ''); setModal(null); window.setTimeout(() => goToSection(sec), 60); }}>К первому полю</button>
+            <button class="btn btn--accent" type="button" onClick={() => { const run = modal.run; setModal(null); run(); }}>Скачать всё равно</button>
+          </div>
+        </Modal>
+      ) : null}
+
+      {modal?.kind === 'external-change' ? (
+        <Modal title="Файлы изменены в другой вкладке" onClose={() => setModal(null)}>
+          <div class="modal-body">
+            <p class="modal-text">
+              В другой вкладке этого браузера библиотека уже обновилась. Загрузить новые данные (ваши последние правки в этой вкладке будут потеряны) или оставить текущие?
+            </p>
+          </div>
+          <div class="modal-actions">
+            <button class="btn btn--ghost" type="button" onClick={() => { conflictLibRef.current = null; setModal(null); }}>Оставить мои</button>
+            <button class="btn btn--accent" type="button" onClick={() => {
+              const inc = conflictLibRef.current;
+              conflictLibRef.current = null;
+              if (inc) {
+                skipHistoryRef.current = true;
+                prevLibRef.current = inc;
+                setLibrary(inc);
+                dirtyRef.current = false;
+                showToast('Загружены изменения из другой вкладки');
+              }
+              setModal(null);
+            }}>Загрузить из другой вкладки</button>
+          </div>
+        </Modal>
+      ) : null}
+
+      {modal?.kind === 'template-save' && activeFile ? (
+        <Modal title="Сохранить шаблон практики" onClose={() => setModal(null)}>
+          <TemplateSaveContent file={activeFile} onSave={saveTemplate} onClose={() => setModal(null)} />
+        </Modal>
+      ) : null}
+
+      {modal?.kind === 'competences' ? (
+        <Modal title="Справочник компетенций (JSON)" onClose={() => setModal(null)} wide>
+          <CompetencesContent
+            sets={library.competenceSets || []}
+            onSave={(sets) => { setLibrary((prev) => ({ ...prev, competenceSets: sets })); setModal(null); showToast('Справочник компетенций сохранён'); }}
+            onClose={() => setModal(null)}
+          />
+        </Modal>
+      ) : null}
+
+      {modal?.kind === 'summary' && activeFile ? (
+        <Modal title="Сводка по потоку" onClose={() => setModal(null)} xl>
+          <SummaryContent file={activeFile} onBulkGrades={applyBulkGradesAll} onToast={showToast} />
+        </Modal>
+      ) : null}
+
+      {modal?.kind === 'changelog' ? (
+        <Modal title={`Что нового — версия ${APP_VERSION}`} onClose={() => setModal(null)} wide>
+          <ChangelogContent />
+          <div class="modal-actions">
+            <button class="btn btn--accent" type="button" onClick={() => setModal(null)}>Понятно</button>
           </div>
         </Modal>
       ) : null}
@@ -796,6 +1148,13 @@ function FilePage(props: {
   onRename: () => void;
   onPreviewDoc: (kind: DocKind) => void;
   onOpenTabyel: () => void;
+  templates: PracticeTemplateDef[];
+  onSaveTemplate: () => void;
+  onApplyTemplate: (id: string) => void;
+  onDeleteTemplate: (id: string) => void;
+  onExportTemplates: () => void;
+  onImportTemplates: () => void;
+  onOpenSummary: () => void;
 }) {
   const { file, student, updateActive, setActiveStudent, onToast } = props;
   const flow = file.flow;
@@ -1042,14 +1401,32 @@ function FilePage(props: {
                   <span class="student-bar-count">{idx + 1} из {file.students.length}</span>
                 </div>
 
-                <StudentEditor flow={flow} student={student} role={file.role} onChange={patchStudent} offset={2} />
+                <StudentEditor
+                  flow={flow}
+                  student={student}
+                  role={file.role}
+                  onChange={patchStudent}
+                  offset={2}
+                  allStudents={file.students}
+                  onStudentsChange={(upd) => updateActive((f) => ({ ...f, students: upd(f.students), updatedAt: Date.now() }))}
+                  onToast={props.onToast}
+                />
               </>
             ) : (
               <>
                 <SectionCard no="01" id="sec-practice" title="Практика" desc="Вид практики, специальность, модуль и сроки — общие поля для всех документов.">
                   <FlowEditor flow={flow} onFlow={patchFlow} />
                 </SectionCard>
-                <StudentEditor flow={flow} student={student} role={file.role} onChange={patchStudent} offset={1} />
+                <StudentEditor
+                  flow={flow}
+                  student={student}
+                  role={file.role}
+                  onChange={patchStudent}
+                  offset={1}
+                  allStudents={file.students}
+                  onStudentsChange={(upd) => updateActive((f) => ({ ...f, students: upd(f.students), updatedAt: Date.now() }))}
+                  onToast={props.onToast}
+                />
               </>
             )}
           </div>
@@ -1064,6 +1441,13 @@ function FilePage(props: {
             onDownloadJson={props.onDownloadJson}
             onPreviewDoc={props.onPreviewDoc}
             onOpenTabyel={props.onOpenTabyel}
+            templates={props.templates}
+            onSaveTemplate={props.onSaveTemplate}
+            onApplyTemplate={props.onApplyTemplate}
+            onDeleteTemplate={props.onDeleteTemplate}
+            onExportTemplates={props.onExportTemplates}
+            onImportTemplates={props.onImportTemplates}
+            onOpenSummary={props.onOpenSummary}
           />
         </div>
       </div>
@@ -1087,6 +1471,13 @@ function PackagePanel(props: {
   onDownloadJson: () => void;
   onPreviewDoc: (kind: DocKind) => void;
   onOpenTabyel: () => void;
+  templates: PracticeTemplateDef[];
+  onSaveTemplate: () => void;
+  onApplyTemplate: (id: string) => void;
+  onDeleteTemplate: (id: string) => void;
+  onExportTemplates: () => void;
+  onImportTemplates: () => void;
+  onOpenSummary: () => void;
 }) {
   const { file, student, busy } = props;
   const flow = file.flow;
@@ -1173,6 +1564,20 @@ function PackagePanel(props: {
             </button>
           </div>
         </div>
+        {isTeacher ? (
+          <button class="btn btn--soft btn--sm summary-open" type="button" onClick={props.onOpenSummary}>
+            <Icon name="doc" size={15} /> Сводка по потоку
+          </button>
+        ) : null}
+        <TemplatesBox
+          templates={props.templates || []}
+          activeName={file.flow.title}
+          onApply={props.onApplyTemplate}
+          onSave={props.onSaveTemplate}
+          onDelete={props.onDeleteTemplate}
+          onExport={props.onExportTemplates}
+          onImport={props.onImportTemplates}
+        />
 
         <div class="divider" />
         <p class="side-docs-title">Отдельные документы {isTeacher ? 'активного студента' : ''}</p>
@@ -1292,7 +1697,7 @@ function ConfirmModal(props: { title: string; text: string; actionLabel: string;
   );
 }
 
-function RosterImportModal(props: { onImport: (text: string) => void; onClose: () => void }) {
+function RosterImportModal(props: { existingFios: string[]; onImport: (text: string) => void; onClose: () => void }) {
   const [value, setValue] = useState('');
   const [error, setError] = useState('');
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -1301,6 +1706,12 @@ function RosterImportModal(props: { onImport: (text: string) => void; onClose: (
     ref.current?.focus();
   }, []);
   const parsed = parseRoster(value);
+  const similar: { fio: string; like: string }[] = [];
+  for (const row of parsed) {
+    for (const like of findSimilarFios(row.fio, props.existingFios)) {
+      if (!similar.some((x) => x.fio === row.fio && x.like === like)) similar.push({ fio: row.fio, like });
+    }
+  }
   const run = () => {
     if (!parsed.length) {
       setError('Не найдено ни одной строки с ФИО. Пример: Иванов Иван Иванович');
@@ -1311,7 +1722,7 @@ function RosterImportModal(props: { onImport: (text: string) => void; onClose: (
   return (
     <Modal title="Импортировать список студентов" onClose={props.onClose} wide>
       <p class="modal-text">
-        Вставьте строки из Excel или CSV. Достаточно ФИО; в той же строке через <code>;</code> или табуляцию можно
+        Загрузите файл CSV/TXT/XLSX или вставьте строки из Excel. Достаточно ФИО; в той же строке через <code>;</code> или табуляцию можно
         указать организацию, адрес, руководителя от организации и должность. Нумерация («1.») и двоеточие в конце строки
         отбрасываются.
       </p>
@@ -1330,23 +1741,35 @@ function RosterImportModal(props: { onImport: (text: string) => void; onClose: (
         }}
       />
       {error ? <p class="field-error">{error}</p> : null}
+      {similar.length ? (
+        <div class="import-warn">
+          <b>Похожие ФИО уже есть в библиотеке — проверьте, не опечатка ли это:</b>
+          <ul>{similar.slice(0, 6).map((s, i) => <li key={i}>«{s.fio}» ≈ «{s.like}»</li>)}</ul>
+          <small>Точные дубликаты при импорте пропускаются, похожие будут добавлены отдельными строками.</small>
+        </div>
+      ) : null}
       <div class="import-meta">
         <span>Найдено строк: <b>{parsed.length}</b></span>
         <label class="btn btn--link import-file-btn">
-          <Icon name="upload" size={15} /> Выбрать CSV/TXT-файл
+          <Icon name="upload" size={15} /> Выбрать CSV/TXT/XLSX-файл
           <input
             ref={fileRef}
             type="file"
-            accept=".csv,.txt,.tsv,text/csv,text/plain"
+            accept=".csv,.txt,.tsv,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             style={{ display: 'none' }}
             onChange={async (e) => {
               const f = (e.currentTarget as HTMLInputElement).files?.[0];
               if (!f) return;
               try {
-                setValue(await readFileText(f));
+                if (f.name.toLowerCase().endsWith('.xlsx')) {
+                  const rows = readXlsxRows(new Uint8Array(await f.arrayBuffer()));
+                  setValue(rowsToRosterText(rows));
+                } else {
+                  setValue(await readFileText(f));
+                }
                 setError('');
               } catch {
-                setError('Не удалось прочитать файл');
+                setError('Не удалось прочитать файл или лист XLSX пуст');
               }
             }}
           />
@@ -1427,6 +1850,11 @@ function SettingsModal(props: {
   onBackup: () => void;
   onImport: () => void;
   onDeleteAll: () => void;
+  activeFile: ProjectState | null;
+  snapshots: { at: number }[];
+  onRestoreSnapshot: (i: number) => void;
+  onCompetences: () => void;
+  onChangelog: () => void;
 }) {
   const count = props.library.files.length;
   return (
@@ -1455,6 +1883,36 @@ function SettingsModal(props: {
             </button>
           </div>
         </div>
+        <div class="settings-row">
+          <div>
+            <b>Справочник компетенций</b>
+            <small>Пользовательские наборы ПК и ОК по специальностям и модулям (JSON). Встроенный набор 09.02.06 / ПМ.01 можно взять за основу.</small>
+          </div>
+          <div class="settings-actions">
+            <button class="btn btn--soft btn--sm" type="button" onClick={props.onCompetences}>Редактировать JSON</button>
+          </div>
+        </div>
+        <div class="settings-row">
+          <div>
+            <b>История версий (автоснапшоты)</b>
+            <small>{props.activeFile ? `Файл «${props.activeFile.flow.title}»: до 8 последних версий.` : 'Откройте файл, чтобы увидеть его автоснапшоты.'}</small>
+            {props.activeFile && props.snapshots.length ? (
+              <div class="snap-list">
+                {props.snapshots.slice().reverse().map((s, i) => {
+                  const idx = props.snapshots.length - 1 - i;
+                  return (
+                    <div class="snap-row" key={`${s.at}-${idx}`}>
+                      <span>{new Date(s.at).toLocaleString('ru-RU')}</span>
+                      <button class="btn btn--soft btn--sm" type="button" onClick={() => { props.onClose(); props.onRestoreSnapshot(idx); }}>Восстановить</button>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <small>Снимков пока нет — они появятся после правок открытого файла.</small>
+            )}
+          </div>
+        </div>
         <div class="settings-row settings-row--danger">
           <div>
             <b>Удалить все файлы</b>
@@ -1471,10 +1929,13 @@ function SettingsModal(props: {
           </div>
         </div>
         <div class="settings-row settings-row--plain">
-          <small>
-            formulyar — один HTML-файл, работает офлайн. Документы собираются в DOCX и XLSX на вашем устройстве;
-            данные никуда не отправляются. Приложение вдохновлено offidia (MIT).
-          </small>
+          <div>
+            <b>formulyar {APP_VERSION}</b>
+            <small>Один HTML-файл, работает офлайн. Документы собираются в DOCX и XLSX на вашем устройстве; данные никуда не отправляются. Приложение вдохновлено offidia (MIT).</small>
+          </div>
+          <div class="settings-actions">
+            <button class="btn btn--soft btn--sm" type="button" onClick={props.onChangelog}>Что нового</button>
+          </div>
         </div>
       </div>
       <div class="modal-actions">

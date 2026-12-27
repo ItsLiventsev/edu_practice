@@ -1,11 +1,12 @@
-﻿import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { TAYBEL_MARKS } from '../core/types';
 import type { Characteristic, DiaryItem, Flow, Organization, PracticeKind, Role, ScheduleItem, StudentRecord } from '../core/types';
 import { getCompetenceSet } from '../core/competencies';
-import { countWorkdays, fmtRange, monthTitle, monthsBetween, periodDot } from '../core/dates';
+import { countWorkdays, fmtRange, isHoliday, isWeekend, monthTitle, monthsBetween, periodDot, weekdayLong, weekdayShort } from '../core/dates';
+import { gradeHint } from '../core/grades';
 import { diaryFromSchedule, distributeSchedule, emptyDiaryItem, emptyScheduleItem } from '../core/plan';
-import { tabyelRowTotal, tabyelStudentRow } from '../core/xlsx/tabyel';
+import { attendanceInfo, tabyelRowTotal, tabyelStudentRow } from '../core/xlsx/tabyel';
 import { validateFlow, validateStudent } from '../core/validate';
 import { Icon } from './icons';
 
@@ -368,10 +369,19 @@ function DiaryEditor(props: { flow: Flow; items: DiaryItem[]; schedule: Schedule
 
 // ── табель практики ─────────────────────────────────────────────────────────
 
-function TabyelEditor(props: { flow: Flow; student: StudentRecord; onChange: (patch: Partial<StudentRecord>) => void }) {
-  const { flow, student, onChange } = props;
+function TabyelEditor(props: {
+  flow: Flow;
+  student: StudentRecord;
+  students?: StudentRecord[];
+  onChange: (patch: Partial<StudentRecord>) => void;
+  onStudents?: (updater: (students: StudentRecord[]) => StudentRecord[]) => void;
+  onToast?: (text: string) => void;
+}) {
+  const { flow, student, students, onChange, onStudents, onToast } = props;
   const months = useMemo(() => monthsBetween(flow.periodFrom, flow.periodTo), [flow.periodFrom, flow.periodTo]);
   const [sel, setSel] = useState(0);
+  const [massDay, setMassDay] = useState('');
+  const [copyTo, setCopyTo] = useState('');
   const idx = Math.min(sel, Math.max(0, months.length - 1));
   const month = months[idx];
 
@@ -388,6 +398,27 @@ function TabyelEditor(props: { flow: Flow; student: StudentRecord; onChange: (pa
   const singleMonth = months.length === 1;
   const total = tabyelRowTotal(row, singleMonth, student.characteristic.attendDays);
   const manualCount = row.marks.filter((c) => c.manual).length;
+  const daysInMonth = new Date(Date.UTC(month.year, month.month, 0)).getUTCDate();
+  const monthMarks = row.marks.slice(0, daysInMonth);
+  const periodDays = row.marks.filter((c) => c.inPeriod);
+  const massIso = massDay && periodDays.some((c) => c.iso === massDay) ? massDay : periodDays[0]?.iso || '';
+  const others = (students || []).filter((s) => s.id !== student.id);
+
+  const weeks: typeof monthMarks[] = [];
+  let curWeek: typeof monthMarks = [];
+  monthMarks.forEach((c) => {
+    const d = Number(c.iso.slice(8));
+    const dow = new Date(Date.UTC(month.year, month.month - 1, d)).getUTCDay();
+    if ((dow + 6) % 7 === 0 && curWeek.length) {
+      weeks.push(curWeek);
+      curWeek = [];
+    }
+    curWeek.push(c);
+  });
+  if (curWeek.length) weeks.push(curWeek);
+
+  const dayTitle = (iso: string) =>
+    `${Number(iso.slice(8))} ${monthTitle(month.year, month.month)} — ${weekdayLong(iso)}${isHoliday(iso) ? ', праздничный день' : isWeekend(iso) ? ', выходной' : ''}`;
 
   const setMark = (iso: string, value: string) => {
     const next = { ...marks };
@@ -411,6 +442,32 @@ function TabyelEditor(props: { flow: Flow; student: StudentRecord; onChange: (pa
     }
     onChange({ tabyelMarks: next });
   };
+  const applyAll = (mk: string) => {
+    if (!onStudents || !massIso) return;
+    const cell = row.marks.find((c) => c.iso === massIso);
+    if (!cell || !cell.inPeriod) return;
+    const def = cell.workday ? 'X' : '';
+    onStudents((list) =>
+      list.map((s) => {
+        const next = { ...(s.tabyelMarks || {}) };
+        if (mk === def) delete next[massIso];
+        else next[massIso] = mk;
+        return { ...s, tabyelMarks: next, updatedAt: Date.now() };
+      }),
+    );
+    onToast?.(`Отметка «${mk}» выставлена всем студентам (${dayTitle(massIso).split(' — ')[0]})`);
+  };
+  const copyToStudent = () => {
+    if (!onStudents || !copyTo) return;
+    const src = { ...marks };
+    onStudents((list) => list.map((s) => (s.id === copyTo ? { ...s, tabyelMarks: { ...src }, updatedAt: Date.now() } : s)));
+    onToast?.('Табель скопирован выбранному студенту');
+    setCopyTo('');
+  };
+
+  const markOptions = TAYBEL_MARKS.map((mk) => (
+    <option value={mk} key={mk}>{mk}</option>
+  ));
 
   return (
     <>
@@ -434,16 +491,64 @@ function TabyelEditor(props: { flow: Flow; student: StudentRecord; onChange: (pa
         <span class="tabyel-total">Итого дней: <b>{total}</b></span>
       </div>
 
+      {onStudents && students && students.length > 1 ? (
+        <div class="tabyel-mass">
+          <div class="tabyel-mass-group">
+            <span class="bulk-label">Всем студентам за день</span>
+            <select
+              class="bulk-select tabyel-mass-day"
+              value={massIso}
+              aria-label="День для массовой отметки"
+              onChange={(e) => setMassDay(text(e))}
+            >
+              {periodDays.map((c) => (
+                <option value={c.iso} key={c.iso}>
+                  {Number(c.iso.slice(8))} — {weekdayShort(c.iso)}
+                </option>
+              ))}
+            </select>
+            {['БЛ', 'Э', 'Н', 'X'].map((mk) => (
+              <button class="btn btn--soft btn--sm" type="button" key={mk} title={`Отметить всех студентов: ${mk}`} onClick={() => applyAll(mk)}>
+                {mk}
+              </button>
+            ))}
+          </div>
+          <div class="tabyel-mass-group">
+            <span class="bulk-label">Скопировать табель</span>
+            <select
+              class="bulk-select tabyel-mass-day"
+              value={copyTo}
+              aria-label="Кому скопировать табель"
+              onChange={(e) => setCopyTo(text(e))}
+            >
+              <option value="">— студент —</option>
+              {others.map((s) => (
+                <option value={s.id} key={s.id}>{s.fio || 'Без ФИО'}</option>
+              ))}
+            </select>
+            <button class="btn btn--soft btn--sm" type="button" disabled={!copyTo} onClick={copyToStudent}>
+              <Icon name="copy" size={14} /> Скопировать
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       <div class="table-wrap tabyel-wrap">
         <table class="ed tabyel-table">
           <thead>
             <tr>
               <th class="tabyel-th tabyel-th--num">День</th>
-              {row.marks.map((c) => (
-                <th class={`tabyel-th${c.inPeriod ? '' : ' is-out'}`} key={c.iso} title={c.iso}>
-                  {Number(c.iso.slice(8))}
-                </th>
-              ))}
+              {row.marks.map((c) => {
+                const day = Number(c.iso.slice(8));
+                const valid = day <= daysInMonth;
+                const cls = !valid || !c.inPeriod ? ' is-out' : isHoliday(c.iso) ? ' is-hol' : isWeekend(c.iso) ? ' is-wk' : '';
+                return (
+                  <th class={`tabyel-th${cls}`} key={c.iso} title={valid ? dayTitle(c.iso) : ''}>
+                    <span class="tabyel-daynum">{day}</span>
+                    <small class="tabyel-wd">{valid ? weekdayShort(c.iso) : ''}</small>
+                  </th>
+                );
+              })}
             </tr>
           </thead>
           <tbody>
@@ -451,8 +556,10 @@ function TabyelEditor(props: { flow: Flow; student: StudentRecord; onChange: (pa
               <td class="tabyel-td tabyel-td--num">Отметка</td>
               {row.marks.map((c) => {
                 const day = Number(c.iso.slice(8));
+                const valid = day <= daysInMonth;
+                const cellCls = valid && c.inPeriod && isHoliday(c.iso) ? ' is-hol' : valid && isWeekend(c.iso) ? ' is-wk' : '';
                 return (
-                  <td class={`tabyel-td${c.inPeriod ? '' : ' is-out'}`} key={c.iso}>
+                  <td class={`tabyel-td${!valid || !c.inPeriod ? ' is-out' : ''}${cellCls}`} key={c.iso}>
                     <select
                       class="tabyel-sel"
                       data-mark={c.mark || 'empty'}
@@ -462,9 +569,7 @@ function TabyelEditor(props: { flow: Flow; student: StudentRecord; onChange: (pa
                       onChange={(e) => setMark(c.iso, text(e))}
                     >
                       <option value="">—</option>
-                      {TAYBEL_MARKS.map((mk) => (
-                        <option value={mk} key={mk}>{mk}</option>
-                      ))}
+                      {markOptions}
                     </select>
                   </td>
                 );
@@ -472,6 +577,39 @@ function TabyelEditor(props: { flow: Flow; student: StudentRecord; onChange: (pa
             </tr>
           </tbody>
         </table>
+      </div>
+
+      <div class="tabyel-weeks" aria-label="Табель по неделям">
+        {weeks.map((w, wi) => (
+          <div class="tabyel-week" key={wi}>
+            <div class="tabyel-week-title">Неделя {wi + 1}</div>
+            {w.map((c) => {
+              const day = Number(c.iso.slice(8));
+              return (
+                <div
+                  class={`tabyel-week-row${c.inPeriod ? '' : ' is-out'}${isWeekend(c.iso) ? ' is-wk' : ''}${isHoliday(c.iso) ? ' is-hol' : ''}`}
+                  key={c.iso}
+                >
+                  <span class="tabyel-week-day">
+                    <b>{day}</b> {weekdayShort(c.iso)}
+                    {isHoliday(c.iso) ? ' · праздник' : isWeekend(c.iso) ? ' · выходной' : ''}
+                  </span>
+                  <select
+                    class="tabyel-sel"
+                    data-mark={c.mark || 'empty'}
+                    value={c.mark}
+                    disabled={!c.inPeriod}
+                    aria-label={`${day} ${monthTitle(month.year, month.month)} (по неделям)`}
+                    onChange={(e) => setMark(c.iso, text(e))}
+                  >
+                    <option value="">—</option>
+                    {markOptions}
+                  </select>
+                </div>
+              );
+            })}
+          </div>
+        ))}
       </div>
 
       <div class="table-actions">
@@ -608,13 +746,15 @@ export function GradesEditor(props: {
 
 // ── характеристика ──────────────────────────────────────────────────────────
 
-function CharacteristicEditor(props: { flow: Flow; value: Characteristic; onChange: (patch: Partial<Characteristic>) => void }) {
-  const { flow, value, onChange } = props;
-  const autoDays = countWorkdays(flow.periodFrom, flow.periodTo);
+function CharacteristicEditor(props: { flow: Flow; student: StudentRecord; value: Characteristic; onChange: (patch: Partial<Characteristic>) => void }) {
+  const { flow, student, value, onChange } = props;
+  const att = attendanceInfo(flow, student);
+  const autoDays = att.hasManual ? att.tabyel : att.calendar;
+  const gh = gradeHint(flow, student);
   return (
     <>
       <div class="grid-3">
-        <Field label="Выходов на практику" hint={`Авто: ${autoDays} раб. дн.`}>
+        <Field label="Выходов на практику" hint={att.hasManual ? `По табелю: ${att.tabyel} дн.` : `Авто: ${autoDays} раб. дн.`}>
           <input
             class="input"
             type="number"
@@ -634,6 +774,19 @@ function CharacteristicEditor(props: { flow: Flow; value: Characteristic; onChan
           <input class="input" type="number" min={0} value={value.missedDisrespect} onInput={(e) => onChange({ missedDisrespect: Math.max(0, Number(text(e)) || 0) })} />
         </Field>
       </div>
+      {att.mismatch ? (
+        <div class="sync-warn" role="status">
+          <Icon name="alert" size={16} />
+          <span>
+            В характеристике указано <b>{value.attendDays}</b> дн., по табелю — <b>{att.tabyel}</b> дн. При ручных отметках в документе используется итог табеля.
+          </span>
+          <button class="btn btn--soft btn--sm" type="button" onClick={() => onChange({ attendDays: att.tabyel })}>
+            <Icon name="refresh" size={14} /> Пересчитать по табелю
+          </button>
+        </div>
+      ) : att.hasManual ? (
+        <p class="mini-note tabyel-sync-note">Итог берётся из табеля: <b>{att.tabyel} дн.</b>{value.attendDays != null ? ' — значение в поле совпадает.' : ''}</p>
+      ) : null}
       <div class="grid-2">
         <Field label="Программа практики">
           <select class="input" value={value.programDone ? 'done' : 'not'} onChange={(e) => onChange({ programDone: text(e) === 'done' })}>
@@ -666,6 +819,21 @@ function CharacteristicEditor(props: { flow: Flow; value: Characteristic; onChan
           <input class="input" value={value.incentives} placeholder="например, благодарность за ответственное отношение" onInput={(e) => onChange({ incentives: text(e) })} />
         </Field>
       </div>
+      {gh ? (
+        <div class="grade-avg" role="note">
+          <span>
+            <Icon name="sparkle" size={15} /> Средний балл по аттестационному листу: <b>{gh.avgText}</b> → {gh.word} ({gh.short})
+          </span>
+          <button
+            class="btn btn--soft btn--sm"
+            type="button"
+            disabled={value.grade === gh.word}
+            onClick={() => onChange({ grade: gh.word })}
+          >
+            <Icon name={value.grade === gh.word ? 'check' : 'copy'} size={14} /> {value.grade === gh.word ? 'Уже выбрано' : 'Подставить оценку'}
+          </button>
+        </div>
+      ) : null}
       <Field label="Особые показатели и характеристики" hint="Свободный текст; пустая строка разделяет абзацы." class="field-top">
         <textarea class="input" rows={4} value={value.special} placeholder="Выполняет задания вовремя, ответственный." onInput={(e) => onChange({ special: (e.currentTarget as HTMLTextAreaElement).value })} />
       </Field>
@@ -772,6 +940,9 @@ export function StudentEditor(props: {
   onChange: (patch: StudentPatch) => void;
   /** С какого номера начинать нумерацию карточек (по умолчанию 01). */
   offset?: number;
+  allStudents?: StudentRecord[];
+  onStudentsChange?: (updater: (students: StudentRecord[]) => StudentRecord[]) => void;
+  onToast?: (text: string) => void;
 }) {
   const { flow, student, onChange } = props;
   const issues = validateStudent(flow, student).filter((i) => i.level === 'error');
@@ -845,7 +1016,14 @@ export function StudentEditor(props: {
         title="Табель практики"
         desc="Отметки по дням месяца: X, V, + — отработано; -, Н — пропуск; БЛ — больничный; Э — электронное обучение."
       >
-        <TabyelEditor flow={flow} student={student} onChange={onChange} />
+        <TabyelEditor
+          flow={flow}
+          student={student}
+          students={props.allStudents}
+          onStudents={props.onStudentsChange}
+          onToast={props.onToast}
+          onChange={onChange}
+        />
       </SectionCard>
 
       <SectionCard
@@ -868,7 +1046,7 @@ export function StudentEditor(props: {
         title="Характеристика"
         desc="Выходы и пропуски, оценка, замечания и особые показатели."
       >
-        <CharacteristicEditor flow={flow} value={student.characteristic} onChange={(p) => onChange((s) => ({ characteristic: { ...s.characteristic, ...p } }))} />
+        <CharacteristicEditor flow={flow} student={student} value={student.characteristic} onChange={(p) => onChange((s) => ({ characteristic: { ...s.characteristic, ...p } }))} />
       </SectionCard>
     </div>
   );

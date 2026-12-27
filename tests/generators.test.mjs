@@ -348,3 +348,41 @@ test('Нормализация проекта переживает экспор�
   assert.equal(round.students[0].schedule.length, state.students[0].schedule.length);
   assert.throws(() => core.normalizeProject({ hello: 1 }));
 });
+
+test('Синхронизация табеля и характеристики, оценка по среднему', async () => {
+  const state = makeState();
+  const st = state.students[0];
+  const base = core.attendanceInfo(state.flow, st);
+  assert.equal(base.source, 'calendar');
+  assert.equal(base.value, core.countWorkdays(state.flow.periodFrom, state.flow.periodTo));
+  const work = core.tabyelStudentRow(st, state.flow, 2026, 12).marks.filter((m) => m.mark === 'X');
+  st.tabyelMarks = { [work[0].iso]: 'БЛ' };
+  const att = core.attendanceInfo(state.flow, st);
+  assert.equal(att.hasManual, true);
+  assert.equal(att.source, 'tabyel');
+  assert.equal(att.value, base.calendar - 1);
+  assert.equal(att.mismatch, false);
+  st.characteristic.attendDays = 999;
+  assert.equal(core.attendanceInfo(state.flow, st).mismatch, true);
+  assert.ok(core.validateStudent(state.flow, st).some((i) => i.field === 'attendDays'), 'нет предупреждения о расхождении');
+  const charXml = docText(await core.generateDocx('characteristic', { flow: state.flow, student: st, role: 'teacher' }));
+  assert.ok(charXml.includes(`количество выходов на практику ${base.calendar - 1} дней`), 'в DOCX должен попасть итог табеля');
+  // оценка по среднему
+  const gh = core.gradeHint(state.flow, st);
+  assert.ok(gh && gh.avg > 0);
+  assert.equal(core.gradeFromAverage(4.6).word, 'отлично');
+  assert.equal(core.gradeFromAverage(3.6).word, 'хорошо');
+  assert.equal(core.gradeFromAverage(2.6).short, '3 (удовл.)');
+  assert.equal(core.gradeFromAverage(2.1).word, 'неудовлетворительно');
+});
+
+test('Похожие ФИО и чтение XLSX', () => {
+  const similar = core.findSimilarFios('Маркин Матвей Игоревичь', ['Маркин Матвей Игоревич', 'Ашхатоян Арина Арамовна']);
+  assert.deepEqual(similar, ['Маркин Матвей Игоревич']);
+  assert.deepEqual(core.findSimilarFios('Сидорова Анна Сергеевна', ['Маркин Матвей Игоревич']), []);
+  const state = makeState();
+  const res = core.buildTabyelWorkbook(state.flow, state.students);
+  const rows = core.readXlsxRows(res.data);
+  assert.ok(rows.some((r) => r.includes('Фамилия Имя Отчество')), 'XLSX-ридер должен видеть строки листа');
+  assert.ok(rows.some((r) => r.some((c) => c.includes('Маркин'))), 'XLSX-ридер должен видеть ФИО');
+});
