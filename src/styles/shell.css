@@ -113,7 +113,7 @@ button.crumb:hover{background:color-mix(in srgb,var(--ink) 6%,transparent);color
 .page-icon--student{background:var(--green-soft);color:var(--green)}
 .page-icon--teacher{background:var(--steel-soft);color:var(--steel)}
 .page-title-wrap{flex:1;min-width:220px;display:grid;gap:3px}
-.page-title{font-family:var(--display);font-size:clamp(1.55rem,1.15rem + 1.6vw,2.3rem);font-weight:700;letter-spacing:-.035em;line-height:1.12;color:var(--ink);border:0;background:transparent;outline:none;width:100%;padding:2px 6px;margin-left:-6px;border-radius:8px;transition:background-color .15s}
+.page-title{font-family:var(--font);font-size:clamp(1.55rem,1.15rem + 1.6vw,2.3rem);font-weight:700;letter-spacing:-.035em;line-height:1.12;color:var(--ink);border:0;background:transparent;outline:none;width:100%;padding:2px 6px;margin-left:-6px;border-radius:8px;transition:background-color .15s}
 .page-title:hover{background:color-mix(in srgb,var(--ink) 4%,transparent)}
 .page-title:focus{background:var(--surface);box-shadow:0 0 0 2px color-mix(in srgb,var(--focus) 16%,transparent)}
 .page-meta{font-size:12.5px;color:var(--muted);padding-left:2px;line-height:1.4}
@@ -125,7 +125,7 @@ button.crumb:hover{background:color-mix(in srgb,var(--ink) 6%,transparent);color
 .sec-head{display:flex;align-items:flex-start;gap:10px;margin-bottom:0}
 .sec-toggle{display:flex;align-items:flex-start;gap:12px;flex:1;min-width:0;text-align:left;padding:2px 0;border-radius:8px}
 .sec-title-wrap{display:grid;gap:4px;min-width:0;flex:1}
-.sec-title{font-family:var(--display);font-size:1.16rem;font-weight:700;letter-spacing:-.022em;line-height:1.2}
+.sec-title{font-family:var(--font);font-size:1.16rem;font-weight:700;letter-spacing:-.022em;line-height:1.2}
 .sec-desc{font-size:13.5px;color:var(--muted);line-height:1.45;max-width:72ch}
 .sec-chev{margin-left:auto;padding-top:3px;color:var(--muted);transition:transform .22s var(--ease-out);flex:none}
 .sec-toggle[aria-expanded="false"] .sec-chev{transform:rotate(-90deg)}
@@ -181,7 +181,7 @@ button.crumb:hover{background:color-mix(in srgb,var(--ink) 6%,transparent);color
 /* ── правая панель пакета ──────────────────────────────────────────────── */
 .package-panel{display:flex;flex-direction:column}
 .package-head{margin-bottom:10px}
-.side-title{font-family:var(--display);font-size:1.05rem;font-weight:700;letter-spacing:-.02em;margin-top:4px}
+.side-title{font-family:var(--font);font-size:1.05rem;font-weight:700;letter-spacing:-.02em;margin-top:4px}
 .side-sub{font-size:12.5px;color:var(--muted);margin-top:4px;line-height:1.42}
 .flow-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0 12px}
 .flow-stat{padding:8px 4px;border:1px solid var(--line);border-radius:12px;background:var(--surface);display:grid;justify-items:center;gap:1px}
@@ -231,7 +231,7 @@ button.crumb:hover{background:color-mix(in srgb,var(--ink) 6%,transparent);color
 .role-card .role-copy{padding:12px 24px 2px;display:grid;gap:8px}
 .role-card .role-tag{display:inline-flex;align-items:center;gap:7px;font-family:var(--mono);font-size:11px;letter-spacing:.02em;color:var(--muted)}
 .role-card .role-tag i{width:7px;height:7px;border-radius:50%;background:var(--accent)}
-.role-card h2{font-family:var(--display);font-size:clamp(1.5rem,1.2rem + 1vw,2rem);font-weight:700;letter-spacing:-.03em;line-height:1.1}
+.role-card h2{font-family:var(--font);font-size:clamp(1.5rem,1.2rem + 1vw,2rem);font-weight:700;letter-spacing:-.03em;line-height:1.1}
 .role-card p{color:var(--muted);font-size:14.5px;line-height:1.5}
 .role-card .role-go{margin:14px 24px 22px;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:12px 18px;border-radius:14px;background:var(--tone);color:var(--accent-ink);font-weight:600;font-size:15px;min-height:48px;transition:gap .2s var(--ease-out),background-color .2s}
 .role-card .role-go svg{transition:transform .2s var(--ease-out)}
@@ -247,7 +247,7 @@ button.crumb:hover{background:color-mix(in srgb,var(--ink) 6%,transparent);color
 .modal{animation:riseIn .3s var(--spring) both;padding:20px 22px;border-radius:22px;box-shadow:var(--shadow-2)}
 .modal--wide{width:min(100%,720px)}
 .modal-head{display:flex;align-items:center;gap:12px;margin-bottom:10px}
-.modal-head h3{font-family:var(--display);font-size:1.2rem;font-weight:700;letter-spacing:-.02em;line-height:1.2}
+.modal-head h3{font-family:var(--font);font-size:1.2rem;font-weight:700;letter-spacing:-.02em;line-height:1.2}
 .modal-x{margin-left:auto;width:36px;height:36px;border-radius:10px}
 .modal-body{display:grid;gap:10px}
 .modal-text{color:var(--muted);font-size:14px;line-height:1.55;margin-top:2px}

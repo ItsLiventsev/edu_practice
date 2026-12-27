@@ -1,5 +1,4 @@
 ﻿import { compareIso, parseIso } from './dates';
-import { getCompetenceSet } from './competencies';
 import { fioFileStem } from './fio';
 import { attendanceInfo } from './xlsx/tabyel';
 import type { Flow, StudentRecord } from './types';
@@ -80,13 +79,6 @@ export function validateStudent(flow: Flow, st: StudentRecord): Issue[] {
       out.push({ level: 'warn', field: 'diary', message: 'В дневнике есть записи за пределами периода практики' });
     }
   }
-  const set = getCompetenceSet(flow.specialtyCode, flow.pmCode);
-  const gradeCount = [...set.pk, ...set.ok].filter((c) => {
-    const map = set.pk.some((p) => p.code === c.code) ? st.pkGrades : st.okGrades;
-    const v = map?.[c.code];
-    return typeof v === 'number' && Number.isFinite(v);
-  }).length;
-  if (!gradeCount) out.push({ level: 'warn', field: 'grades', message: 'Оценки ПК/ОК не выставлены' });
   const att = attendanceInfo(flow, st);
   if (att.mismatch) {
     out.push({
