@@ -206,6 +206,23 @@ export function App() {
     showToast('Файл проекта сохранён');
   };
 
+  const deleteAllFiles = () => {
+    const next: Library = {
+      ...library,
+      files: [],
+      lastFileId: null,
+      ui: { ...library.ui, recent: [] },
+    };
+    setLibrary(next);
+    const ok = persistLibrary(next); // сохраняем сразу, не дожидаясь отложенной записи
+    setStatus(ok ? 'saved' : 'error');
+    setActiveId(null);
+    setTopMenu(false);
+    setMobileNav(false);
+    setModal(null);
+    showToast('Все файлы удалены');
+  };
+
   const confirmDeleteFile = () => {
     if (!modal || modal.kind !== 'delete-file') return;
     const id = modal.fileId;
@@ -629,6 +646,15 @@ export function App() {
           onTheme={onTheme}
           onBackup={downloadBackup}
           onImport={() => { setModal(null); fileInputRef.current?.click(); }}
+          onDeleteAll={() =>
+            setModal({
+              kind: 'confirm',
+              title: 'Удалить все файлы?',
+              text: `Будут удалены все файлы библиотеки (${plural(library.files.length, 'файл', 'файла', 'файлов')}) вместе с данными студентов и практик. Скачанные ранее документы останутся на компьютере. Действие нельзя отменить.`,
+              actionLabel: 'Удалить все файлы',
+              run: deleteAllFiles,
+            })
+          }
         />
       ) : null}
 
@@ -1263,7 +1289,15 @@ function SearchModal(props: { lib: Library; onOpen: (id: string) => void; onClos
   );
 }
 
-function SettingsModal(props: { library: Library; onClose: () => void; onTheme: () => void; onBackup: () => void; onImport: () => void }) {
+function SettingsModal(props: {
+  library: Library;
+  onClose: () => void;
+  onTheme: () => void;
+  onBackup: () => void;
+  onImport: () => void;
+  onDeleteAll: () => void;
+}) {
+  const count = props.library.files.length;
   return (
     <Modal title="Настройки" onClose={props.onClose}>
       <div class="settings-list">
@@ -1287,6 +1321,21 @@ function SettingsModal(props: { library: Library; onClose: () => void; onTheme: 
             </button>
             <button class="btn btn--soft btn--sm" type="button" onClick={props.onImport}>
               <Icon name="upload" size={15} /> Импорт
+            </button>
+          </div>
+        </div>
+        <div class="settings-row settings-row--danger">
+          <div>
+            <b>Удалить все файлы</b>
+            <small>
+              {count
+                ? `Будут удалены все файлы библиотеки (${plural(count, 'файл', 'файла', 'файлов')}) вместе с данными студентов и практик. Скачанные документы останутся на компьютере.`
+                : 'Файлов пока нет — удалять нечего.'}
+            </small>
+          </div>
+          <div class="settings-actions">
+            <button class="btn btn--danger btn--sm" type="button" onClick={props.onDeleteAll} disabled={count === 0}>
+              <Icon name="trash" size={15} /> Удалить всё
             </button>
           </div>
         </div>

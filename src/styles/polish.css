@@ -39,7 +39,7 @@
 select.input { padding-right: 30px; }
 textarea.input { min-height: 96px; }
 .input--sm { min-height: 38px; padding: 7px 10px; font-size: 13.5px; border-radius: 10px; }
-.auto-grow { resize: none; }
+.auto-grow { resize: none; field-sizing: content; }
 
 .check-toggle { padding: 14px 16px; border-radius: 14px; gap: 12px; margin-top: 6px; }
 .check-toggle b { font-size: 14px; }
@@ -63,7 +63,7 @@ table.ed tr:hover td { background: color-mix(in srgb, var(--ink) 2.5%, transpare
 table.ed td.num { width: 44px; padding: 0 4px 0 10px; text-align: center; vertical-align: middle; font-size: 12px; }
 table.ed td.act { width: 48px; text-align: center; padding-right: 8px; }
 table.ed .input { min-height: 42px; padding: 9px 10px; font-size: 13.5px; border-radius: 10px; }
-table.ed textarea.input { min-height: 42px; height: 42px; line-height: 1.45; resize: none; overflow-y: hidden; display: block; }
+table.ed textarea.input { min-height: 42px; height: auto; line-height: 1.45; resize: none; overflow-y: hidden; display: block; }
 table.ed td.date { width: 306px; min-width: 296px; }
 .date-short { gap: 8px; }
 .date-short .input { font-size: 12.5px; padding: 9px 8px; min-width: 0; }
@@ -110,6 +110,20 @@ table.ed td.grade select { width: 100%; }
   font-style: normal; font-family: var(--font); font-size: 12.5px;
   font-weight: 600; color: var(--muted);
 }
+
+/* стартовый экран: текст на всю ширину, без дублирующего надзаголовка */
+.landing .landing-main { width: min(100% - clamp(20px, 2.8vw, 44px), 1400px); }
+.landing .hero { padding-top: 10px; }
+.landing .hero h1 { margin-top: 0; max-width: none; font-size: clamp(2.2rem, 1.45rem + 3.2vw, 3.9rem); line-height: 1.03; letter-spacing: -.045em; }
+.landing .hero-lede { max-width: none; font-size: clamp(1.05rem, .98rem + .55vw, 1.3rem); line-height: 1.5; margin-top: 18px; }
+.landing .hero-points { gap: 10px 28px; margin-top: 20px; font-size: 14.5px; }
+@media (min-width: 1100px) {
+  .landing .hero-lede { columns: 2; column-gap: 48px; }
+}
+
+/* настройки: опасное действие */
+.settings-row--danger { border-top: 1px solid var(--line); }
+.settings-row--danger b { color: var(--clay); }
 
 /* навигация по разделам */
 .page-nav {

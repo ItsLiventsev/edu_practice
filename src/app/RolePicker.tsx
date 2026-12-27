@@ -7,7 +7,6 @@ export function RolePicker(props: { onPick: (role: Role) => void; hasFiles: bool
     <div class="landing">
       <div class="wrap landing-main">
         <section class="hero">
-          <p class="eyebrow">formulyar · документы практики</p>
           <h1>
             Практика собирается <span class="mark">сама</span>
           </h1>

@@ -88,29 +88,67 @@ function gradeWord(avg: number): string {
   return 'неуд';
 }
 
-/** Текстовое поле, которое растёт под содержимое и не показывает полосу прокрутки. */
+/** Современные браузеры умеют сами подгонять высоту textarea под содержимое (CSS field-sizing). */
+const NATIVE_AUTOSIZE =
+  typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('field-sizing', 'content');
+
+/** Текстовое поле, которое растёт под всё содержимое: без обрезки и без полосы прокрутки. */
 function AutoTextarea(props: {
   value: string;
   onInput: (v: string) => void;
   placeholder?: string;
   ariaLabel?: string;
-  max?: number;
 }) {
   const ref = useRef<HTMLTextAreaElement>(null);
+  const lastWidth = useRef(0);
+
   const resize = () => {
+    if (NATIVE_AUTOSIZE) return; // справляется CSS: высота следует за содержимым и шириной
     const el = ref.current;
     if (!el) return;
-    const limit = props.max || 260;
     el.style.height = 'auto';
     const full = el.scrollHeight;
     const border = el.offsetHeight - el.clientHeight; // рамка при box-sizing: border-box
-    const h = Math.min(full, limit);
-    el.style.height = `${Math.max(h + border + 1, 42)}px`;
-    el.style.overflowY = full > limit ? 'auto' : 'hidden';
+    el.style.height = `${Math.max(full + border + 1, 42)}px`;
+    el.style.overflowY = 'hidden';
   };
+
   useEffect(() => {
     resize();
   }, [props.value]);
+
+  useEffect(() => {
+    if (NATIVE_AUTOSIZE) return;
+    const el = ref.current;
+    if (!el) return;
+    resize();
+    lastWidth.current = el.clientWidth;
+
+    // При смене ширины (сворачивание меню, смена раскладки, окно) текст переносится
+    // на другое число строк — пересчитываем высоту, чтобы ничего не обрезалось.
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(() => {
+        const cur = ref.current;
+        if (!cur) return;
+        if (cur.clientWidth !== lastWidth.current) {
+          lastWidth.current = cur.clientWidth;
+          resize();
+        }
+      });
+      ro.observe(el);
+    }
+    const onWinResize = () => resize();
+    window.addEventListener('resize', onWinResize);
+    const fonts = (document as any).fonts;
+    if (fonts?.ready?.then) fonts.ready.then(() => resize());
+
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', onWinResize);
+    };
+  }, []);
+
   return (
     <textarea
       ref={ref}
