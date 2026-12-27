@@ -2,9 +2,11 @@ import { applyTemplateToStudent, cloneOrganization, cloneSchedule, createProject
 import { distributeSchedule, diaryFromSchedule } from '../core/plan';
 import { shortFio } from '../core/fio';
 import { getCompetenceSet, normalizeCompetenceSets } from '../core/competencies';
+import { normalizePrograms } from '../core/programs';
 import { parseRoster } from '../core/roster';
 import { uid } from '../core/types';
 import type { CompetenceSetDef, PracticeTemplateDef, ProjectState, Role, StudentRecord } from '../core/types';
+import type { SpecialtyProgramDef } from '../core/programs';
 import { validateFlow, validateStudent } from '../core/validate';
 
 export interface RecentEntry {
@@ -28,6 +30,8 @@ export interface Library {
   templates: PracticeTemplateDef[];
   /** Пользовательский справочник компетенций (JSON-наборы). */
   competenceSets: CompetenceSetDef[];
+  /** Пользовательский справочник программ по годам набора (JSON). */
+  programs: SpecialtyProgramDef[];
 }
 
 export const STORAGE_KEY = 'formulyar.library.v1';
@@ -44,6 +48,9 @@ function normTemplates(raw: unknown): PracticeTemplateDef[] {
       kind: ['учебная', 'производственная', 'преддипломная'].includes(t.kind) ? t.kind : undefined,
       specialtyCode: String(t.specialtyCode || ''),
       specialtyName: String(t.specialtyName || ''),
+      ...(Number.isInteger(Number(t.admissionYear)) && Number(t.admissionYear) >= 1990 && Number(t.admissionYear) <= 2100
+        ? { admissionYear: Number(t.admissionYear) }
+        : {}),
       pmCode: String(t.pmCode || ''),
       pmName: String(t.pmName || ''),
       course: String(t.course || ''),
@@ -60,6 +67,10 @@ function normCompetenceSets(raw: unknown): CompetenceSetDef[] {
   return normalizeCompetenceSets(raw).map((s) => ({ specialtyCode: s.specialtyCode, pmCode: s.pmCode, title: s.title, pk: s.pk || [], ok: s.ok || [] }));
 }
 
+function normPrograms(raw: unknown): SpecialtyProgramDef[] {
+  return normalizePrograms(raw);
+}
+
 export function templateFromFile(file: ProjectState, name: string): PracticeTemplateDef {
   const f = file.flow;
   const st = file.students.find((s) => s.id === file.activeStudentId) || file.students[0];
@@ -70,6 +81,8 @@ export function templateFromFile(file: ProjectState, name: string): PracticeTemp
     kind: f.kind,
     specialtyCode: f.specialtyCode,
     specialtyName: f.specialtyName,
+    admissionYear: f.admissionYear,
+    practiceName: f.practiceName,
     pmCode: f.pmCode,
     pmName: f.pmName,
     course: f.course,
@@ -90,6 +103,8 @@ export function applyTemplateToFile(file: ProjectState, tpl: PracticeTemplateDef
     ...(tpl.kind ? { kind: tpl.kind } : {}),
     specialtyCode: tpl.specialtyCode || file.flow.specialtyCode,
     specialtyName: tpl.specialtyName || file.flow.specialtyName,
+    admissionYear: tpl.admissionYear ?? file.flow.admissionYear,
+    practiceName: tpl.practiceName ?? file.flow.practiceName,
     pmCode: tpl.pmCode || file.flow.pmCode,
     pmName: tpl.pmName || file.flow.pmName,
     course: tpl.course || file.flow.course,
@@ -163,7 +178,7 @@ export function defaultUI(): LibraryUI {
 }
 
 export function emptyLibrary(): Library {
-  return { version: 1, files: [], lastFileId: null, ui: defaultUI(), templates: [], competenceSets: [] };
+  return { version: 1, files: [], lastFileId: null, ui: defaultUI(), templates: [], competenceSets: [], programs: [] };
 }
 
 export function loadLibrary(): Library {
@@ -174,7 +189,7 @@ export function loadLibrary(): Library {
     // старый одиночный проект
     if (data && data.flow && Array.isArray(data.students)) {
       const file = normalizeProject(data);
-      return { version: 1, files: [file], lastFileId: file.flow.id, ui: defaultUI(), templates: normTemplates(data.templates), competenceSets: normCompetenceSets(data.competenceSets) };
+      return { version: 1, files: [file], lastFileId: file.flow.id, ui: defaultUI(), templates: normTemplates(data.templates), competenceSets: normCompetenceSets(data.competenceSets), programs: normPrograms(data.programs) };
     }
     if (!data || !Array.isArray(data.files)) return emptyLibrary();
     const files: ProjectState[] = [];
@@ -193,7 +208,7 @@ export function loadLibrary(): Library {
       theme: data.ui?.theme === 'dark' ? 'dark' : 'light',
     };
     const lastFileId = files.some((f) => f.flow.id === data.lastFileId) ? data.lastFileId : null;
-    return { version: 1, files, lastFileId, ui, templates: normTemplates(data.templates), competenceSets: normCompetenceSets(data.competenceSets) };
+    return { version: 1, files, lastFileId, ui, templates: normTemplates(data.templates), competenceSets: normCompetenceSets(data.competenceSets), programs: normPrograms(data.programs) };
   } catch {
     return emptyLibrary();
   }
@@ -273,6 +288,7 @@ export function fileSearchText(file: ProjectState): string {
     file.flow.kind,
     file.flow.specialtyCode,
     file.flow.specialtyName,
+    file.flow.admissionYear ? `год набора ${file.flow.admissionYear}` : '',
     file.flow.pmCode,
     file.flow.pmName,
     file.flow.collegeSupervisor,
@@ -443,7 +459,7 @@ export function demoFile(): ProjectState {
   st.schedule = distributeSchedule(st.schedule, flow.periodFrom, flow.periodTo);
   st.diary = diaryFromSchedule(st.schedule, st.diary);
   st.briefingDate = '2026-12-01';
-  const set = getCompetenceSet(flow.specialtyCode, flow.pmCode);
+  const set = getCompetenceSet(flow.specialtyCode, flow.pmCode, flow.admissionYear, flow.practiceName, flow.kind);
   for (const p of set.pk) st.pkGrades[p.code] = 5;
   for (const o of set.ok) st.okGrades[o.code] = 4;
   st.characteristic = {

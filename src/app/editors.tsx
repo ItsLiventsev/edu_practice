@@ -3,6 +3,7 @@ import type { ComponentChildren } from 'preact';
 import { TAYBEL_MARKS } from '../core/types';
 import type { Characteristic, DiaryItem, Flow, Organization, PracticeKind, Role, ScheduleItem, StudentRecord } from '../core/types';
 import { getCompetenceSet } from '../core/competencies';
+import { allPrograms, findPracticeForModule, findProgramModule, findSpecialtyProgram, getProgramModules, normalizePmCode } from '../core/programs';
 import { countWorkdays, fmtRange, isHoliday, isWeekend, monthTitle, monthsBetween, periodDot, weekdayLong, weekdayShort } from '../core/dates';
 import { gradeHint } from '../core/grades';
 import { diaryFromSchedule, distributeSchedule, emptyDiaryItem, emptyScheduleItem } from '../core/plan';
@@ -719,7 +720,7 @@ export function GradesEditor(props: {
   onChangeOk: (m: Record<string, number | null>) => void;
 }) {
   const { flow, student, onChangePk, onChangeOk } = props;
-  const set = getCompetenceSet(flow.specialtyCode, flow.pmCode);
+  const set = getCompetenceSet(flow.specialtyCode, flow.pmCode, flow.admissionYear, flow.practiceName, flow.kind);
   const nums: number[] = [];
   for (const c of set.pk) {
     const v = student.pkGrades[c.code];
@@ -744,6 +745,11 @@ export function GradesEditor(props: {
   };
   return (
     <div data-vfield="grades">
+      {flow.admissionYear ? (
+        <p class="mini-note" style={{ marginBottom: '10px' }}>
+          Программа практики: <b>{flow.admissionYear} год набора</b> · {flow.pmCode} {flow.pmName}
+        </p>
+      ) : null}
       <div class="bulk-grade">
         <span class="bulk-label">Оценка для всех компетенций</span>
         <select
@@ -767,7 +773,7 @@ export function GradesEditor(props: {
       </div>
       {set.pk.length > 0 ? (
         <div class="grades-table">
-          <div class="g-sub">Профессиональные компетенции</div>
+          <div class="g-sub">Профессиональные компетенции (ПК и ДПК)</div>
           <div class="g-row g-row--head">
             <span>Компетенция</span>
             <span>Балл</span>
@@ -780,7 +786,11 @@ export function GradesEditor(props: {
           ))}
         </div>
       ) : (
-        <p class="mini-note">Для специальности {flow.specialtyCode} и модуля {flow.pmCode} перечень ПК пока не загружен — заполните оценки ОК, ПК добавим в справочник.</p>
+        <p class="mini-note">
+          {flow.admissionYear
+            ? `Для ${flow.admissionYear} года набора модуль «${flow.pmCode} ${flow.pmName}» не найден в справочнике программ — выберите год поступления и модуль в форме потока или загрузите JSON рабочей программы.`
+            : `Для специальности ${flow.specialtyCode} и модуля ${flow.pmCode} перечень ПК пока не загружен — выберите год поступления и модуль в форме потока или заполните оценки ОК.`}
+        </p>
       )}
 
       <div class="grades-table" style={{ marginTop: '14px' }}>
@@ -915,15 +925,94 @@ export function FlowEditor(props: {
   orgDefaults?: boolean;
 }) {
   const { flow, onFlow } = props;
+  const [manual, setManual] = useState(false);
   const issues = validateFlow(flow).filter((i) => i.level === 'error');
   const fieldErr = (name: string) => issues.find((i) => i.field === name)?.message;
   const org: Organization = flow.organization;
   const patchOrg = (p: Partial<Organization>) => onFlow({ organization: { ...org, ...p } });
+  const programs = allPrograms();
+  const program = findSpecialtyProgram(flow.specialtyCode, flow.specialtyName);
+  const programYears = program ? [...new Set(program.years.map((y) => y.year))].sort((a, b) => b - a) : [];
+  const yearOptions = flow.admissionYear && !programYears.includes(flow.admissionYear) ? [flow.admissionYear, ...programYears] : programYears;
+  const yearModules = program && flow.admissionYear != null ? getProgramModules(flow.specialtyCode, flow.admissionYear, flow.specialtyName) : [];
+  const selectedModule = program && flow.admissionYear != null
+    ? findProgramModule(flow.specialtyCode, flow.admissionYear, flow.pmCode, flow.specialtyName)
+    : null;
+  const practices = selectedModule?.practices || [];
+  const selectedPractice = findPracticeForModule(selectedModule, flow.practiceName, flow.kind);
+  const pkTotal = selectedPractice ? [...(selectedPractice.pk || []), ...(selectedPractice.dpk || [])].length : 0;
+  const okTotal = selectedPractice ? (selectedPractice.ok || []).length : 0;
+  const chooseYear = (raw: string) => {
+    const y = raw ? Number(raw) : undefined;
+    if (!y || !program) {
+      onFlow({ admissionYear: y || undefined });
+      return;
+    }
+    const mods = getProgramModules(flow.specialtyCode, y, flow.specialtyName);
+    const m = mods.find((x) => normalizePmCode(x.code) === normalizePmCode(flow.pmCode)) || mods[0];
+    if (!m) {
+      onFlow({ admissionYear: y });
+      return;
+    }
+    const p = findPracticeForModule(m, flow.practiceName, flow.kind) || m.practices[0];
+    onFlow({
+      admissionYear: y,
+      pmCode: m.code,
+      pmName: m.name,
+      ...(p ? { practiceName: p.name, ...(p.kind ? { kind: p.kind } : {}), ...(p.hours ? { hours: p.hours } : {}) } : {}),
+    });
+  };
+  const chooseModule = (code: string) => {
+    const m = yearModules.find((x) => normalizePmCode(x.code) === normalizePmCode(code));
+    if (!m) return;
+    const p = findPracticeForModule(m, flow.practiceName, flow.kind) || m.practices[0];
+    onFlow({
+      pmCode: m.code,
+      pmName: m.name,
+      ...(p ? { practiceName: p.name, ...(p.kind ? { kind: p.kind } : {}), ...(p.hours ? { hours: p.hours } : {}) } : {}),
+    });
+  };
+  const choosePractice = (name: string) => {
+    const p = practices.find((x) => x.name === name);
+    if (!p) return;
+    onFlow({
+      practiceName: p.name,
+      ...(p.kind ? { kind: p.kind } : {}),
+      ...(p.hours ? { hours: p.hours } : {}),
+    });
+  };
+  const chooseKind = (kind: PracticeKind) => {
+    const p = practices.find((x) => x.kind === kind) || (practices.length === 1 ? practices[0] : null);
+    onFlow({
+      kind,
+      ...(p ? { practiceName: p.name, ...(p.hours ? { hours: p.hours } : {}) } : { practiceName: '' }),
+    });
+  };
+  const chooseProgram = (code: string) => {
+    const p = programs.find((x) => x.specialtyCode === code || x.specialtyName === code);
+    if (!p) return;
+    const years = [...new Set(p.years.map((y) => y.year))].sort((a, b) => b - a);
+    const y = years[0];
+    if (!y) return;
+    const mods = getProgramModules(p.specialtyCode, y, p.specialtyName);
+    const m = mods[0];
+    const pr = m?.practices[0];
+    onFlow({
+      specialtyCode: p.specialtyCode,
+      specialtyName: p.specialtyName,
+      admissionYear: y,
+      pmCode: m?.code || '',
+      pmName: m?.name || '',
+      practiceName: pr?.name || '',
+      ...(pr?.kind ? { kind: pr.kind } : {}),
+      ...(pr?.hours ? { hours: pr.hours } : {}),
+    });
+  };
   return (
     <>
       <div class="grid-3">
         <Field label="Вид практики" class="span-2">
-          <select class="input" value={flow.kind} onChange={(e) => onFlow({ kind: text(e) as PracticeKind })}>
+          <select class="input" value={flow.kind} onChange={(e) => chooseKind(text(e) as PracticeKind)}>
             <option value="учебная">Учебная практика</option>
             <option value="производственная">Производственная практика</option>
             <option value="преддипломная">Производственная практика (преддипломная)</option>
@@ -944,18 +1033,116 @@ export function FlowEditor(props: {
         <Field label="Объём часов" error={fieldErr('hours')}>
           <input class="input" data-vfield="hours" type="number" min={0} value={flow.hours} onInput={(e) => onFlow({ hours: Math.max(0, Number(text(e)) || 0) })} />
         </Field>
-        <Field label="Код специальности" error={fieldErr('specialty')}>
-          <input class="input" data-vfield="specialty" value={flow.specialtyCode} placeholder="09.02.06" onInput={(e) => onFlow({ specialtyCode: text(e) })} />
-        </Field>
-        <Field label="Код модуля" error={fieldErr('pm')}>
-          <input class="input" data-vfield="pm" value={flow.pmCode} placeholder="ПМ.01" onInput={(e) => onFlow({ pmCode: text(e) })} />
-        </Field>
-        <Field label="Специальность / профессия" class="span-3" error={fieldErr('specialty')}>
-          <input class="input" data-vfield="specialtyName" value={flow.specialtyName} placeholder="Сетевое и системное администрирование" onInput={(e) => onFlow({ specialtyName: text(e) })} />
-        </Field>
-        <Field label="Профессиональный модуль" class="span-3" error={fieldErr('pm')}>
-          <input class="input" data-vfield="pmName" value={flow.pmName} placeholder="Настройка сетевой инфраструктуры" onInput={(e) => onFlow({ pmName: text(e) })} />
-        </Field>
+
+        {!manual ? (
+          <>
+            <Field
+              label="Специальность / профессия"
+              class="span-3"
+              error={fieldErr('specialty')}
+              hint="Готовая выборка: специальность → год поступления → ПМ → практика. ОК, ПК и ДПК подставятся в аттестационный лист автоматически."
+            >
+              <select
+                class="input"
+                data-vfield="specialty"
+                value={program?.specialtyCode || ''}
+                onChange={(e) => chooseProgram(text(e))}
+              >
+                {!program ? <option value="">— выберите специальность из справочника —</option> : null}
+                {programs.map((p) => (
+                  <option value={p.specialtyCode}>{p.specialtyCode} · {p.specialtyName}</option>
+                ))}
+              </select>
+            </Field>
+            {program ? (
+              <>
+                <Field label="Год поступления" error={fieldErr('admissionYear')}>
+                  <select class="input" data-vfield="admissionYear" value={flow.admissionYear != null ? String(flow.admissionYear) : ''} onChange={(e) => chooseYear(text(e))}>
+                    {flow.admissionYear == null ? <option value="">— выберите год —</option> : null}
+                    {yearOptions.map((y) => (
+                      <option value={String(y)}>{y} год набора</option>
+                    ))}
+                  </select>
+                </Field>
+                <Field
+                  label="Профессиональный модуль"
+                  class="span-2"
+                  error={fieldErr('pm')}
+                  hint={yearModules.length ? undefined : `Для ${flow.admissionYear ?? '—'} года набора модули не заданы — загрузите JSON в «Настройки → Программы по годам набора».`}
+                >
+                  <select
+                    class="input"
+                    data-vfield="pm"
+                    value={selectedModule?.code || flow.pmCode || ''}
+                    disabled={!yearModules.length}
+                    onChange={(e) => chooseModule(text(e))}
+                  >
+                    {!yearModules.length ? (
+                      <option value="">Нет модулей для года набора</option>
+                    ) : !selectedModule ? (
+                      <option value="">— выберите модуль —</option>
+                    ) : null}
+                    {yearModules.map((m) => (
+                      <option value={m.code}>{m.code} · {m.name}{m.hours ? ` (${m.hours} ч)` : ''}</option>
+                    ))}
+                  </select>
+                </Field>
+                {practices.length ? (
+                  <Field
+                    label="Практика модуля"
+                    class="span-3"
+                    hint={selectedPractice ? `ОК: ${okTotal} · ПК и ДПК: ${pkTotal}` : 'Выберите практику — набор ОК/ПК/ДПК подставится в аттестационный лист.'}
+                  >
+                    <select
+                      class="input"
+                      data-vfield="practiceName"
+                      value={selectedPractice?.name || flow.practiceName || ''}
+                      onChange={(e) => choosePractice(text(e))}
+                    >
+                      {!selectedPractice && !flow.practiceName ? <option value="">— выберите практику —</option> : null}
+                      {selectedPractice?.name && !practices.some((p) => p.name === selectedPractice.name) ? <option value={selectedPractice.name}>{selectedPractice.name}</option> : null}
+                      {practices.map((p) => (
+                        <option value={p.name}>{p.code ? `${p.code} · ` : ''}{p.name}{p.hours ? ` (${p.hours} ч)` : ''}</option>
+                      ))}
+                    </select>
+                  </Field>
+                ) : null}
+                {selectedModule && !selectedPractice ? (
+                  <p class="mini-note span-3">В модуле {selectedModule.code} {selectedModule.name} не найдено ни одной практики с набором компетенций — проверьте JSON программы.</p>
+                ) : null}
+              </>
+            ) : (
+              <p class="mini-note span-3">
+                Выберите специальность из справочника выше или нажмите «Прописать вручную».
+              </p>
+            )}
+          </>
+        ) : (
+          <>
+            <Field label="Код специальности" error={fieldErr('specialty')}>
+              <input class="input" data-vfield="specialty" value={flow.specialtyCode} placeholder="09.02.06" onInput={(e) => onFlow({ specialtyCode: text(e) })} />
+            </Field>
+            <Field label="Код модуля" error={fieldErr('pm')}>
+              <input class="input" data-vfield="pm" value={flow.pmCode} placeholder="ПМ.01" onInput={(e) => onFlow({ pmCode: text(e) })} />
+            </Field>
+            <Field label="Специальность / профессия" class="span-3" error={fieldErr('specialty')}>
+              <input class="input" data-vfield="specialtyName" value={flow.specialtyName} placeholder="Сетевое и системное администрирование" onInput={(e) => onFlow({ specialtyName: text(e) })} />
+            </Field>
+            <Field label="Профессиональный модуль" class="span-3" error={fieldErr('pm')}>
+              <input class="input" data-vfield="pmName" value={flow.pmName} placeholder="Настройка сетевой инфраструктуры" onInput={(e) => onFlow({ pmName: text(e) })} />
+            </Field>
+          </>
+        )}
+
+        <div class="table-actions span-3" style={{ marginTop: '-4px' }}>
+          <button class="btn btn--soft btn--sm" type="button" onClick={() => setManual(!manual)}>
+            <Icon name="refresh" size={15} /> {manual ? 'Выбрать из справочника' : 'Прописать вручную'}
+          </button>
+          {!manual && program ? (
+            <span class="bulk-hint">Заготовки уже в полях: выберите год, ПМ и практику из списков.</span>
+          ) : null}
+        </div>
+
         <Field label="Руководитель практики от образовательной организации" class="span-3" error={fieldErr('collegeSupervisor')}>
           <input class="input" data-vfield="collegeSupervisor" value={flow.collegeSupervisor} placeholder="Иванов И. И." onInput={(e) => onFlow({ collegeSupervisor: text(e) })} />
         </Field>
@@ -1095,7 +1282,7 @@ export function StudentEditor(props: {
         no={no(5)}
         id="sec-attestation"
         title="Аттестационный лист"
-        desc="Оценки профессиональных и общих компетенций от 2 до 5. Средний балл считается автоматически."
+        desc="Оценки профессиональных (ПК и ДПК) и общих компетенций от 2 до 5. Перечень подгружается по выбранному году набора, модулю и практике; средний балл считается автоматически."
       >
         <GradesEditor
           flow={flow}

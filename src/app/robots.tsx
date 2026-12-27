@@ -116,7 +116,7 @@ export function RobotsPage(props: RobotsPageProps) {
   const setOrg = (patch: Partial<Organization>) => setForm((f) => ({ ...f, organization: { ...f.organization, ...patch } }));
 
   const ctx = useMemo<AiPromptContext>(() => {
-    const set = getCompetenceSet(form.specialtyCode, form.pmCode);
+    const set = getCompetenceSet(form.specialtyCode, form.pmCode, (form as any).admissionYear, (form as any).practiceName);
     return {
       ...form,
       fioList: parseFioList(fioText),

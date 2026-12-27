@@ -28,7 +28,7 @@ const COLS = [420, 2920, 1120, 760, 760, 900, 1000, 900, 980]; // сумма 976
 /** Сводка по потоку — таблица «студент × документ × готовность × оценки» в DOCX. */
 export function buildSummaryDocument(file: ProjectState) {
   const { flow } = file;
-  const set = getCompetenceSet(flow.specialtyCode, flow.pmCode);
+  const set = getCompetenceSet(flow.specialtyCode, flow.pmCode, flow.admissionYear, flow.practiceName, flow.kind);
   const allItems = [...set.pk, ...set.ok];
 
   const rows = file.students.map((st, i) => {

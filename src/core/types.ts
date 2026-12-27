@@ -77,6 +77,10 @@ export interface Flow {
   kind: PracticeKind;
   specialtyCode: string;
   specialtyName: string;
+  /** Год поступления для справочника программ специальности (например, 2024, 2025). */
+  admissionYear?: number;
+  /** Выбранная практика внутри профессионального модуля (у каждой свой набор ОК/ПК/ДПК). */
+  practiceName?: string;
   pmCode: string;
   pmName: string;
   group: string;
@@ -160,6 +164,8 @@ export interface PracticeTemplateDef {
   kind?: PracticeKind;
   specialtyCode?: string;
   specialtyName?: string;
+  admissionYear?: number;
+  practiceName?: string;
   pmCode?: string;
   pmName?: string;
   course?: string;

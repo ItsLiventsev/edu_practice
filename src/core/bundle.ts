@@ -1,4 +1,5 @@
 export * from './types';
+export * from './programs';
 export * from './competencies';
 export * from './fio';
 export * from './dates';

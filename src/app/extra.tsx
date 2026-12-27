@@ -1,6 +1,8 @@
 import { useRef, useState } from 'preact/hooks';
 import type { CompetenceSetDef, PracticeTemplateDef, ProjectState } from '../core/types';
 import { builtinCompetenceSets, getCompetenceSet, normalizeCompetenceSets } from '../core/competencies';
+import { normalizePrograms, programEditorSeed, programJsonExample } from '../core/programs';
+import type { SpecialtyProgramDef } from '../core/programs';
 import { studentAverage } from '../core/grades';
 import { deadlineInfo, studentStatus } from '../core/validate';
 import { generateSummaryDocx } from '../core/docx';
@@ -117,6 +119,77 @@ export function CompetencesContent(props: {
   );
 }
 
+// ── редактор справочника программ по годам набора ──────────────────────────
+
+export function ProgramsContent(props: {
+  programs: SpecialtyProgramDef[];
+  onSave: (programs: SpecialtyProgramDef[]) => void;
+  onClose: () => void;
+}) {
+  const initial = props.programs && props.programs.length ? props.programs : programEditorSeed();
+  const [text, setText] = useState(() => JSON.stringify(initial, null, 2));
+  const [error, setError] = useState('');
+  const save = () => {
+    try {
+      const parsed = JSON.parse(text);
+      const normalized = normalizePrograms(parsed);
+      if (!normalized.length) throw new Error('Не найдено ни одной специальности с годами набора (years)');
+      if (normalized.some((p) => !p.specialtyCode.trim() || !p.specialtyName.trim())) {
+        throw new Error('У каждой специальности должны быть specialtyCode и specialtyName');
+      }
+      props.onSave(normalized);
+    } catch (e) {
+      setError(String((e as Error)?.message || e));
+    }
+  };
+  return (
+    <>
+      <p class="modal-text">
+        Справочник рабочих программ по специальностям и годам набора: <code>years[].year</code> →{' '}
+        <code>modules[]</code> (ПМ: <code>code</code>, <code>name</code>, <code>hours</code>) →{' '}
+        <code>practices[]</code> (у каждой практики свой набор <code>pk[]</code>, <code>ok[]</code>, <code>dpk[]</code>;
+        ДПК отображаются в одном списке с ПК). Разные годы могут иметь разные названия модулей и разные наборы
+        компетенций — в форме выбирается год, затем ПМ и практика, и блок «Аттестационный лист» подгружает нужный
+        перечень. Поля ЦО не используются и при импорте игнорируются. Импортированные данные заменяют соответствующий
+        год встроенного справочника.
+      </p>
+      <textarea
+        class="input import-area"
+        rows={16}
+        spellcheck={false}
+        value={text}
+        aria-label="JSON справочника программ по годам набора"
+        onInput={(e) => { setText((e.currentTarget as HTMLTextAreaElement).value); setError(''); }}
+      />
+      {error ? <p class="field-error">{error}</p> : null}
+      <div class="import-meta">
+        <div class="settings-actions">
+          <button class="btn btn--soft btn--sm" type="button" onClick={() => { setText(JSON.stringify(programJsonExample(), null, 2)); setError(''); }}>Вставить пример</button>
+          <button class="btn btn--soft btn--sm" type="button" onClick={() => { setText(JSON.stringify(programEditorSeed(), null, 2)); setError(''); }}>Встроенный справочник</button>
+          <button class="btn btn--soft btn--sm" type="button" onClick={() => downloadText('formulyar-programmy.json', text, 'application/json')}>Скачать JSON</button>
+          <label class="btn btn--soft btn--sm import-file-btn">
+            <Icon name="upload" size={14} /> Импорт файла
+            <input
+              type="file"
+              accept=".json,application/json"
+              style={{ display: 'none' }}
+              onChange={async (e) => {
+                const f = (e.currentTarget as HTMLInputElement).files?.[0];
+                if (!f) return;
+                try { setText(await readTextFile(f)); setError(''); } catch { setError('Не удалось прочитать файл'); }
+              }}
+            />
+          </label>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn btn--ghost" type="button" onClick={props.onClose}>Отмена</button>
+        <button class="btn btn--accent" type="button" onClick={save}>Сохранить</button>
+      </div>
+    </>
+  );
+}
+
 // ── сохранение шаблона ─────────────────────────────────────────────────────
 
 export function TemplateSaveContent(props: { file: ProjectState; onSave: (name: string) => void; onClose: () => void }) {
@@ -157,7 +230,7 @@ export function SummaryContent(props: {
   onToast: (text: string, kind?: 'error') => void;
 }) {
   const { file } = props;
-  const set = getCompetenceSet(file.flow.specialtyCode, file.flow.pmCode);
+  const set = getCompetenceSet(file.flow.specialtyCode, file.flow.pmCode, file.flow.admissionYear, file.flow.practiceName, file.flow.kind);
   const [bulk, setBulk] = useState<number | null>(5);
   const [docxBusy, setDocxBusy] = useState(false);
   const deadline = deadlineInfo(file.flow);

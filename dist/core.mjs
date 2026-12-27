@@ -28,16 +28,7 @@ function emptyCharacteristic() {
   };
 }
 
-// src/core/competencies.ts
-var PK_PM01 = [
-  { code: "\u041F\u041A 1.1", label: "\u041F\u041A 1.1.", text: "\u0414\u043E\u043A\u0443\u043C\u0435\u043D\u0442\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u0441\u043E\u0441\u0442\u043E\u044F\u043D\u0438\u044F \u0438\u043D\u0444\u043E\u043A\u043E\u043C\u043C\u0443\u043D\u0438\u043A\u0430\u0446\u0438\u043E\u043D\u043D\u044B\u0445 \u0441\u0438\u0441\u0442\u0435\u043C \u0438 \u0438\u0445 \u0441\u043E\u0441\u0442\u0430\u0432\u043B\u044F\u044E\u0449\u0438\u0445 \u0432 \u043F\u0440\u043E\u0446\u0435\u0441\u0441\u0435 \u043D\u0430\u043B\u0430\u0434\u043A\u0438 \u0438 \u044D\u043A\u0441\u043F\u043B\u0443\u0430\u0442\u0430\u0446\u0438\u0438" },
-  { code: "\u041F\u041A 1.2", label: "\u041F\u041A 1.2.", text: "\u041F\u043E\u0434\u0434\u0435\u0440\u0436\u0438\u0432\u0430\u0442\u044C \u0440\u0430\u0431\u043E\u0442\u043E\u0441\u043F\u043E\u0441\u043E\u0431\u043D\u043E\u0441\u0442\u044C \u0430\u043F\u043F\u0430\u0440\u0430\u0442\u043D\u043E-\u043F\u0440\u043E\u0433\u0440\u0430\u043C\u043C\u043D\u044B\u0445 \u0441\u0440\u0435\u0434\u0441\u0442\u0432 \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432 \u0438\u043D\u0444\u043E\u043A\u043E\u043C\u043C\u0443\u043D\u0438\u043A\u0430\u0446\u0438\u043E\u043D\u043D\u044B\u0445 \u0441\u0438\u0441\u0442\u0435\u043C" },
-  { code: "\u041F\u041A 1.3", label: "\u041F\u041A 1.3.", text: "\u0423\u0441\u0442\u0440\u0430\u043D\u044F\u0442\u044C \u043D\u0435\u0438\u0441\u043F\u0440\u0430\u0432\u043D\u043E\u0441\u0442\u0438 \u0432 \u0440\u0430\u0431\u043E\u0442\u0435 \u0438\u043D\u0444\u043E\u043A\u043E\u043C\u043C\u0443\u043D\u0438\u043A\u0430\u0446\u0438\u043E\u043D\u043D\u044B\u0445 \u0441\u0438\u0441\u0442\u0435\u043C" },
-  { code: "\u041F\u041A 1.4", label: "\u041F\u041A 1.4.", text: "\u041F\u0440\u043E\u0432\u043E\u0434\u0438\u0442\u044C \u043F\u0440\u0438\u0435\u043C\u043E-\u0441\u0434\u0430\u0442\u043E\u0447\u043D\u044B\u0435 \u0438\u0441\u043F\u044B\u0442\u0430\u043D\u0438\u044F \u043A\u043E\u043C\u043F\u044C\u044E\u0442\u0435\u0440\u043D\u044B\u0445 \u0441\u0435\u0442\u0435\u0439 \u0438 \u0441\u0435\u0442\u0435\u0432\u043E\u0433\u043E \u043E\u0431\u043E\u0440\u0443\u0434\u043E\u0432\u0430\u043D\u0438\u044F \u0440\u0430\u0437\u043B\u0438\u0447\u043D\u043E\u0433\u043E \u0443\u0440\u043E\u0432\u043D\u044F \u0438 \u043E\u0446\u0435\u043D\u043A\u0443 \u043A\u0430\u0447\u0435\u0441\u0442\u0432\u0430 \u0441\u0435\u0442\u0435\u0432\u043E\u0439 \u0442\u043E\u043F\u043E\u043B\u043E\u0433\u0438\u0438 \u0432 \u0440\u0430\u043C\u043A\u0430\u0445 \u0441\u0432\u043E\u0435\u0439 \u043E\u0442\u0432\u0435\u0442\u0441\u0442\u0432\u0435\u043D\u043D\u043E\u0441\u0442\u0438" },
-  { code: "\u041F\u041A 1.5", label: "\u041F\u041A 1.5.", text: "\u041E\u0441\u0443\u0449\u0435\u0441\u0442\u0432\u043B\u044F\u0442\u044C \u0440\u0435\u0437\u0435\u0440\u0432\u043D\u043E\u0435 \u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u043D\u0438\u0435 \u0438 \u0432\u043E\u0441\u0441\u0442\u0430\u043D\u043E\u0432\u043B\u0435\u043D\u0438\u0435 \u043A\u043E\u043D\u0444\u0438\u0433\u0443\u0440\u0430\u0446\u0438\u0438 \u0441\u0435\u0442\u0435\u0432\u043E\u0433\u043E \u043E\u0431\u043E\u0440\u0443\u0434\u043E\u0432\u0430\u043D\u0438\u044F \u0438\u043D\u0444\u043E\u0440\u043C\u0430\u0446\u0438\u043E\u043D\u043D\u043E-\u043A\u043E\u043C\u043C\u0443\u043D\u0438\u043A\u0430\u0446\u0438\u043E\u043D\u043D\u044B\u0445 \u0441\u0438\u0441\u0442\u0435\u043C" },
-  { code: "\u041F\u041A 1.6", label: "\u041F\u041A 1.6.", text: "\u041E\u0441\u0443\u0449\u0435\u0441\u0442\u0432\u043B\u044F\u0442\u044C \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u0438\u0437\u0430\u0446\u0438\u044E \u0442\u0435\u0445\u043D\u0438\u0447\u0435\u0441\u043A\u0438\u0445 \u0441\u0440\u0435\u0434\u0441\u0442\u0432 \u0441\u0435\u0442\u0435\u0432\u043E\u0439 \u0438\u043D\u0444\u0440\u0430\u0441\u0442\u0440\u0443\u043A\u0442\u0443\u0440\u044B, \u043A\u043E\u043D\u0442\u0440\u043E\u043B\u044C \u043E\u0431\u043E\u0440\u0443\u0434\u043E\u0432\u0430\u043D\u0438\u044F \u043F\u043E\u0441\u043B\u0435 \u043F\u0440\u043E\u0432\u0435\u0434\u0435\u043D\u043D\u043E\u0433\u043E \u0440\u0435\u043C\u043E\u043D\u0442\u0430" },
-  { code: "\u041F\u041A 1.7", label: "\u041F\u041A 1.7.", text: "\u041E\u0441\u0443\u0449\u0435\u0441\u0442\u0432\u043B\u044F\u0442\u044C \u0440\u0435\u0433\u043B\u0430\u043C\u0435\u043D\u0442\u043D\u043E\u0435 \u043E\u0431\u0441\u043B\u0443\u0436\u0438\u0432\u0430\u043D\u0438\u0435 \u0438 \u0437\u0430\u043C\u0435\u043D\u0443 \u0440\u0430\u0441\u0445\u043E\u0434\u043D\u044B\u0445 \u043C\u0430\u0442\u0435\u0440\u0438\u0430\u043B\u043E\u0432 \u043F\u0435\u0440\u0438\u0444\u0435\u0440\u0438\u0439\u043D\u043E\u0433\u043E, \u0441\u0435\u0442\u0435\u0432\u043E\u0433\u043E \u0438 \u0441\u0435\u0440\u0432\u0435\u0440\u043D\u043E\u0433\u043E \u043E\u0431\u043E\u0440\u0443\u0434\u043E\u0432\u0430\u043D\u0438\u044F \u0438\u043D\u0444\u043E\u043A\u043E\u043C\u043C\u0443\u043D\u0438\u043A\u0430\u0446\u0438\u043E\u043D\u043D\u044B\u0445 \u0441\u0438\u0441\u0442\u0435\u043C" }
-];
+// src/core/programs.ts
 var OK_ALL = [
   { code: "\u041E\u041A 01", label: "\u041E\u041A 01.", text: "\u0412\u044B\u0431\u0438\u0440\u0430\u0442\u044C \u0441\u043F\u043E\u0441\u043E\u0431\u044B \u0440\u0435\u0448\u0435\u043D\u0438\u044F \u0437\u0430\u0434\u0430\u0447 \u043F\u0440\u043E\u0444\u0435\u0441\u0441\u0438\u043E\u043D\u0430\u043B\u044C\u043D\u043E\u0439 \u0434\u0435\u044F\u0442\u0435\u043B\u044C\u043D\u043E\u0441\u0442\u0438 \u043F\u0440\u0438\u043C\u0435\u043D\u0438\u0442\u0435\u043B\u044C\u043D\u043E \u043A \u0440\u0430\u0437\u043B\u0438\u0447\u043D\u044B\u043C \u043A\u043E\u043D\u0442\u0435\u043A\u0441\u0442\u0430\u043C" },
   { code: "\u041E\u041A 02", label: "\u041E\u041A 02.", text: "\u0418\u0441\u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u044C \u0441\u043E\u0432\u0440\u0435\u043C\u0435\u043D\u043D\u044B\u0435 \u0441\u0440\u0435\u0434\u0441\u0442\u0432\u0430 \u043F\u043E\u0438\u0441\u043A\u0430, \u0430\u043D\u0430\u043B\u0438\u0437\u0430 \u0438 \u0438\u043D\u0442\u0435\u0440\u043F\u0440\u0435\u0442\u0430\u0446\u0438\u0438 \u0438\u043D\u0444\u043E\u0440\u043C\u0430\u0446\u0438\u0438 \u0438 \u0438\u043D\u0444\u043E\u0440\u043C\u0430\u0446\u0438\u043E\u043D\u043D\u044B\u0435 \u0442\u0435\u0445\u043D\u043E\u043B\u043E\u0433\u0438\u0438 \u0434\u043B\u044F \u0432\u044B\u043F\u043E\u043B\u043D\u0435\u043D\u0438\u044F \u0437\u0430\u0434\u0430\u0447 \u043F\u0440\u043E\u0444\u0435\u0441\u0441\u0438\u043E\u043D\u0430\u043B\u044C\u043D\u043E\u0439 \u0434\u0435\u044F\u0442\u0435\u043B\u044C\u043D\u043E\u0441\u0442\u0438" },
@@ -49,6 +40,421 @@ var OK_ALL = [
   { code: "\u041E\u041A 08", label: "\u041E\u041A 08.", text: "\u0418\u0441\u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u044C \u0441\u0440\u0435\u0434\u0441\u0442\u0432\u0430 \u0444\u0438\u0437\u0438\u0447\u0435\u0441\u043A\u043E\u0439 \u043A\u0443\u043B\u044C\u0442\u0443\u0440\u044B \u0434\u043B\u044F \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u0438\u044F \u0438 \u0443\u043A\u0440\u0435\u043F\u043B\u0435\u043D\u0438\u044F \u0437\u0434\u043E\u0440\u043E\u0432\u044C\u044F \u0432 \u043F\u0440\u043E\u0446\u0435\u0441\u0441\u0435 \u043F\u0440\u043E\u0444\u0435\u0441\u0441\u0438\u043E\u043D\u0430\u043B\u044C\u043D\u043E\u0439 \u0434\u0435\u044F\u0442\u0435\u043B\u044C\u043D\u043E\u0441\u0442\u0438 \u0438 \u043F\u043E\u0434\u0434\u0435\u0440\u0436\u0430\u043D\u0438\u044F \u043D\u0435\u043E\u0431\u0445\u043E\u0434\u0438\u043C\u043E\u0433\u043E \u0443\u0440\u043E\u0432\u043D\u044F \u0444\u0438\u0437\u0438\u0447\u0435\u0441\u043A\u043E\u0439 \u043F\u043E\u0434\u0433\u043E\u0442\u043E\u0432\u043B\u0435\u043D\u043D\u043E\u0441\u0442\u0438" },
   { code: "\u041E\u041A 09", label: "\u041E\u041A 09.", text: "\u041F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u044C\u0441\u044F \u043F\u0440\u043E\u0444\u0435\u0441\u0441\u0438\u043E\u043D\u0430\u043B\u044C\u043D\u043E\u0439 \u0434\u043E\u043A\u0443\u043C\u0435\u043D\u0442\u0430\u0446\u0438\u0435\u0439 \u043D\u0430 \u0433\u043E\u0441\u0443\u0434\u0430\u0440\u0441\u0442\u0432\u0435\u043D\u043D\u043E\u043C \u0438 \u0438\u043D\u043E\u0441\u0442\u0440\u0430\u043D\u043D\u043E\u043C \u044F\u0437\u044B\u043A\u0430\u0445" }
 ];
+var DPK_1_8 = { code: "\u0414\u041F\u041A 1.8", label: "\u0414\u041F\u041A 1.8.", text: "\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0430 \u0441\u0435\u0442\u0435\u0432\u043E\u0433\u043E \u043E\u0431\u043E\u0440\u0443\u0434\u043E\u0432\u0430\u043D\u0438\u044F" };
+var PK_PM01 = [
+  { code: "\u041F\u041A 1.1", label: "\u041F\u041A 1.1.", text: "\u0414\u043E\u043A\u0443\u043C\u0435\u043D\u0442\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u0441\u043E\u0441\u0442\u043E\u044F\u043D\u0438\u044F \u0438\u043D\u0444\u043E\u043A\u043E\u043C\u043C\u0443\u043D\u0438\u043A\u0430\u0446\u0438\u043E\u043D\u043D\u044B\u0445 \u0441\u0438\u0441\u0442\u0435\u043C \u0438 \u0438\u0445 \u0441\u043E\u0441\u0442\u0430\u0432\u043B\u044F\u044E\u0449\u0438\u0445 \u0432 \u043F\u0440\u043E\u0446\u0435\u0441\u0441\u0435 \u043D\u0430\u043B\u0430\u0434\u043A\u0438 \u0438 \u044D\u043A\u0441\u043F\u043B\u0443\u0430\u0442\u0430\u0446\u0438\u0438" },
+  { code: "\u041F\u041A 1.2", label: "\u041F\u041A 1.2.", text: "\u041F\u043E\u0434\u0434\u0435\u0440\u0436\u0438\u0432\u0430\u0442\u044C \u0440\u0430\u0431\u043E\u0442\u043E\u0441\u043F\u043E\u0441\u043E\u0431\u043D\u043E\u0441\u0442\u044C \u0430\u043F\u043F\u0430\u0440\u0430\u0442\u043D\u043E-\u043F\u0440\u043E\u0433\u0440\u0430\u043C\u043C\u043D\u044B\u0445 \u0441\u0440\u0435\u0434\u0441\u0442\u0432 \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432 \u0438\u043D\u0444\u043E\u043A\u043E\u043C\u043C\u0443\u043D\u0438\u043A\u0430\u0446\u0438\u043E\u043D\u043D\u044B\u0445 \u0441\u0438\u0441\u0442\u0435\u043C" },
+  { code: "\u041F\u041A 1.3", label: "\u041F\u041A 1.3.", text: "\u0423\u0441\u0442\u0440\u0430\u043D\u044F\u0442\u044C \u043D\u0435\u0438\u0441\u043F\u0440\u0430\u0432\u043D\u043E\u0441\u0442\u0438 \u0432 \u0440\u0430\u0431\u043E\u0442\u0435 \u0438\u043D\u0444\u043E\u043A\u043E\u043C\u043C\u0443\u043D\u0438\u043A\u0430\u0446\u0438\u043E\u043D\u043D\u044B\u0445 \u0441\u0438\u0441\u0442\u0435\u043C" },
+  { code: "\u041F\u041A 1.4", label: "\u041F\u041A 1.4.", text: "\u041F\u0440\u043E\u0432\u043E\u0434\u0438\u0442\u044C \u043F\u0440\u0438\u0435\u043C\u043E-\u0441\u0434\u0430\u0442\u043E\u0447\u043D\u044B\u0435 \u0438\u0441\u043F\u044B\u0442\u0430\u043D\u0438\u044F \u043A\u043E\u043C\u043F\u044C\u044E\u0442\u0435\u0440\u043D\u044B\u0445 \u0441\u0435\u0442\u0435\u0439 \u0438 \u0441\u0435\u0442\u0435\u0432\u043E\u0433\u043E \u043E\u0431\u043E\u0440\u0443\u0434\u043E\u0432\u0430\u043D\u0438\u044F \u0440\u0430\u0437\u043B\u0438\u0447\u043D\u043E\u0433\u043E \u0443\u0440\u043E\u0432\u043D\u044F \u0438 \u043E\u0446\u0435\u043D\u043A\u0443 \u043A\u0430\u0447\u0435\u0441\u0442\u0432\u0430 \u0441\u0435\u0442\u0435\u0432\u043E\u0439 \u0442\u043E\u043F\u043E\u043B\u043E\u0433\u0438\u0438 \u0432 \u0440\u0430\u043C\u043A\u0430\u0445 \u0441\u0432\u043E\u0435\u0439 \u043E\u0442\u0432\u0435\u0442\u0441\u0442\u0432\u0435\u043D\u043D\u043E\u0441\u0442\u0438" },
+  { code: "\u041F\u041A 1.5", label: "\u041F\u041A 1.5.", text: "\u041E\u0441\u0443\u0449\u0435\u0441\u0442\u0432\u043B\u044F\u0442\u044C \u0440\u0435\u0437\u0435\u0440\u0432\u043D\u043E\u0435 \u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u043D\u0438\u0435 \u0438 \u0432\u043E\u0441\u0441\u0442\u0430\u043D\u043E\u0432\u043B\u0435\u043D\u0438\u0435 \u043A\u043E\u043D\u0444\u0438\u0433\u0443\u0440\u0430\u0446\u0438\u0438 \u0441\u0435\u0442\u0435\u0432\u043E\u0433\u043E \u043E\u0431\u043E\u0440\u0443\u0434\u043E\u0432\u0430\u043D\u0438\u044F \u0438\u043D\u0444\u043E\u0440\u043C\u0430\u0446\u0438\u043E\u043D\u043D\u043E-\u043A\u043E\u043C\u043C\u0443\u043D\u0438\u043A\u0430\u0446\u0438\u043E\u043D\u043D\u044B\u0445 \u0441\u0438\u0441\u0442\u0435\u043C" },
+  { code: "\u041F\u041A 1.6", label: "\u041F\u041A 1.6.", text: "\u041E\u0441\u0443\u0449\u0435\u0441\u0442\u0432\u043B\u044F\u0442\u044C \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u0438\u0437\u0430\u0446\u0438\u044E \u0442\u0435\u0445\u043D\u0438\u0447\u0435\u0441\u043A\u0438\u0445 \u0441\u0440\u0435\u0434\u0441\u0442\u0432 \u0441\u0435\u0442\u0435\u0432\u043E\u0439 \u0438\u043D\u0444\u0440\u0430\u0441\u0442\u0440\u0443\u043A\u0442\u0443\u0440\u044B, \u043A\u043E\u043D\u0442\u0440\u043E\u043B\u044C \u043E\u0431\u043E\u0440\u0443\u0434\u043E\u0432\u0430\u043D\u0438\u044F \u043F\u043E\u0441\u043B\u0435 \u043F\u0440\u043E\u0432\u0435\u0434\u0435\u043D\u043D\u043E\u0433\u043E \u0440\u0435\u043C\u043E\u043D\u0442\u0430" },
+  { code: "\u041F\u041A 1.7", label: "\u041F\u041A 1.7.", text: "\u041E\u0441\u0443\u0449\u0435\u0441\u0442\u0432\u043B\u044F\u0442\u044C \u0440\u0435\u0433\u043B\u0430\u043C\u0435\u043D\u0442\u043D\u043E\u0435 \u043E\u0431\u0441\u043B\u0443\u0436\u0438\u0432\u0430\u043D\u0438\u0435 \u0438 \u0437\u0430\u043C\u0435\u043D\u0443 \u0440\u0430\u0441\u0445\u043E\u0434\u043D\u044B\u0445 \u043C\u0430\u0442\u0435\u0440\u0438\u0430\u043B\u043E\u0432 \u043F\u0435\u0440\u0438\u0444\u0435\u0440\u0438\u0439\u043D\u043E\u0433\u043E, \u0441\u0435\u0442\u0435\u0432\u043E\u0433\u043E \u0438 \u0441\u0435\u0440\u0432\u0435\u0440\u043D\u043E\u0433\u043E \u043E\u0431\u043E\u0440\u0443\u0434\u043E\u0432\u0430\u043D\u0438\u044F \u0438\u043D\u0444\u043E\u043A\u043E\u043C\u043C\u0443\u043D\u0438\u043A\u0430\u0446\u0438\u043E\u043D\u043D\u044B\u0445 \u0441\u0438\u0441\u0442\u0435\u043C" }
+];
+var DPK_PM01 = [DPK_1_8];
+var PK_PM02 = [
+  { code: "\u041F\u041A 2.1", label: "\u041F\u041A 2.1.", text: "\u041F\u0440\u0438\u043D\u0438\u043C\u0430\u0442\u044C \u043C\u0435\u0440\u044B \u043F\u043E \u0443\u0441\u0442\u0440\u0430\u043D\u0435\u043D\u0438\u044E \u0441\u0431\u043E\u0435\u0432 \u0432 \u043E\u043F\u0435\u0440\u0430\u0446\u0438\u043E\u043D\u043D\u044B\u0445 \u0441\u0438\u0441\u0442\u0435\u043C\u0430\u0445" },
+  { code: "\u041F\u041A 2.2", label: "\u041F\u041A 2.2.", text: "\u0410\u0434\u043C\u0438\u043D\u0438\u0441\u0442\u0440\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u0441\u0435\u0442\u0435\u0432\u044B\u0435 \u0440\u0435\u0441\u0443\u0440\u0441\u044B \u0432 \u043E\u043F\u0435\u0440\u0430\u0446\u0438\u043E\u043D\u043D\u044B\u0445 \u0441\u0438\u0441\u0442\u0435\u043C\u0430\u0445" },
+  { code: "\u041F\u041A 2.3", label: "\u041F\u041A 2.3.", text: "\u041E\u0441\u0443\u0449\u0435\u0441\u0442\u0432\u043B\u044F\u0442\u044C \u0441\u0431\u043E\u0440 \u0434\u0430\u043D\u043D\u044B\u0445 \u0434\u043B\u044F \u0430\u043D\u0430\u043B\u0438\u0437\u0430 \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u043D\u0438\u044F \u0438 \u0444\u0443\u043D\u043A\u0446\u0438\u043E\u043D\u0438\u0440\u043E\u0432\u0430\u043D\u0438\u044F \u043F\u0440\u043E\u0433\u0440\u0430\u043C\u043C\u043D\u043E-\u0442\u0435\u0445\u043D\u0438\u0447\u0435\u0441\u043A\u0438\u0445 \u0441\u0440\u0435\u0434\u0441\u0442\u0432 \u043A\u043E\u043C\u043F\u044C\u044E\u0442\u0435\u0440\u043D\u044B\u0445 \u0441\u0435\u0442\u0435\u0439" },
+  { code: "\u041F\u041A 2.4", label: "\u041F\u041A 2.4.", text: "\u041E\u0441\u0443\u0449\u0435\u0441\u0442\u0432\u043B\u044F\u0442\u044C \u043F\u0440\u043E\u0432\u0435\u0434\u0435\u043D\u0438\u0435 \u043E\u0431\u043D\u043E\u0432\u043B\u0435\u043D\u0438\u044F \u043F\u0440\u043E\u0433\u0440\u0430\u043C\u043C\u043D\u043E\u0433\u043E \u043E\u0431\u0435\u0441\u043F\u0435\u0447\u0435\u043D\u0438\u044F \u043E\u043F\u0435\u0440\u0430\u0446\u0438\u043E\u043D\u043D\u044B\u0445 \u0441\u0438\u0441\u0442\u0435\u043C \u0438 \u043F\u0440\u0438\u043A\u043B\u0430\u0434\u043D\u043E\u0433\u043E \u043F\u0440\u043E\u0433\u0440\u0430\u043C\u043C\u043D\u043E\u0433\u043E \u043E\u0431\u0435\u0441\u043F\u0435\u0447\u0435\u043D\u0438\u044F" },
+  { code: "\u041F\u041A 2.5", label: "\u041F\u041A 2.5.", text: "\u041E\u0441\u0443\u0449\u0435\u0441\u0442\u0432\u043B\u044F\u0442\u044C \u0432\u044B\u044F\u0432\u043B\u0435\u043D\u0438\u0435 \u0438 \u0443\u0441\u0442\u0440\u0430\u043D\u0435\u043D\u0438\u0435 \u0438\u043D\u0446\u0438\u0434\u0435\u043D\u0442\u043E\u0432 \u0432 \u043F\u0440\u043E\u0446\u0435\u0441\u0441\u0435 \u0444\u0443\u043D\u043A\u0446\u0438\u043E\u043D\u0438\u0440\u043E\u0432\u0430\u043D\u0438\u044F \u043E\u043F\u0435\u0440\u0430\u0446\u0438\u043E\u043D\u043D\u044B\u0445 \u0441\u0438\u0441\u0442\u0435\u043C" }
+];
+var DPK_PM02 = [
+  { code: "\u0414\u041F\u041A 2.6", label: "\u0414\u041F\u041A 2.6.", text: "\u0423\u0441\u0442\u0430\u043D\u043E\u0432\u043A\u0430 \u0438 \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0430 \u043E\u043F\u0435\u0440\u0430\u0446\u0438\u043E\u043D\u043D\u044B\u0445 \u0441\u0438\u0441\u0442\u0435\u043C" },
+  { code: "\u0414\u041F\u041A 2.7", label: "\u0414\u041F\u041A 2.7.", text: "\u0420\u0430\u0431\u043E\u0442\u0430 \u0441 \u0441\u0438\u0441\u0442\u0435\u043C\u0430\u043C\u0438 \u0432\u0438\u0440\u0442\u0443\u0430\u043B\u0438\u0437\u0430\u0446\u0438\u0438" },
+  { code: "\u0414\u041F\u041A 2.8", label: "\u0414\u041F\u041A 2.8.", text: "\u0420\u0430\u0431\u043E\u0442\u0430 \u0441 \u0441\u0438\u0441\u0442\u0435\u043C\u0430\u043C\u0438 \u043A\u043E\u043D\u0442\u0435\u0439\u043D\u0435\u0440\u0438\u0437\u0430\u0446\u0438\u0438 \u0438 \u043C\u0438\u0433\u0440\u0430\u0446\u0438\u0438" },
+  { code: "\u0414\u041F\u041A 2.9", label: "\u0414\u041F\u041A 2.9.", text: "\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0430 \u043A\u043E\u043C\u043C\u0443\u043D\u0438\u043A\u0430\u0446\u0438\u043E\u043D\u043D\u043E\u0433\u043E \u043E\u0431\u043E\u0440\u0443\u0434\u043E\u0432\u0430\u043D\u0438\u0435" },
+  { code: "\u0414\u041F\u041A 2.10", label: "\u0414\u041F\u041A 2.10.", text: "\u041C\u043E\u043D\u0438\u0442\u043E\u0440\u0438\u043D\u0433 \u043F\u0440\u043E\u0438\u0437\u0432\u043E\u0434\u0438\u0442\u0435\u043B\u044C\u043D\u043E\u0441\u0442\u0438" }
+];
+var PK_PM03 = [
+  { code: "\u041F\u041A 3.1", label: "\u041F\u041A 3.1.", text: "\u041E\u0441\u0443\u0449\u0435\u0441\u0442\u0432\u043B\u044F\u0442\u044C \u043F\u0440\u043E\u0435\u043A\u0442\u0438\u0440\u043E\u0432\u0430\u043D\u0438\u0435 \u0441\u0435\u0442\u0435\u0432\u043E\u0439 \u0438\u043D\u0444\u0440\u0430\u0441\u0442\u0440\u0443\u043A\u0442\u0443\u0440\u044B" },
+  { code: "\u041F\u041A 3.2", label: "\u041F\u041A 3.2.", text: "\u041E\u0431\u0441\u043B\u0443\u0436\u0438\u0432\u0430\u0442\u044C \u0441\u0435\u0442\u0435\u0432\u044B\u0435 \u043A\u043E\u043D\u0444\u0438\u0433\u0443\u0440\u0430\u0446\u0438\u0438 \u043F\u0440\u043E\u0433\u0440\u0430\u043C\u043C\u043D\u043E-\u0430\u043F\u043F\u0430\u0440\u0430\u0442\u043D\u044B\u0445 \u0441\u0440\u0435\u0434\u0441\u0442\u0432" },
+  { code: "\u041F\u041A 3.3", label: "\u041F\u041A 3.3.", text: "\u041E\u0441\u0443\u0449\u0435\u0441\u0442\u0432\u043B\u044F\u0442\u044C \u0437\u0430\u0449\u0438\u0442\u0443 \u0438\u043D\u0444\u043E\u0440\u043C\u0430\u0446\u0438\u0438 \u0432 \u0441\u0435\u0442\u0438 \u0441 \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u043D\u0438\u0435\u043C \u043F\u0440\u043E\u0433\u0440\u0430\u043C\u043C\u043D\u043E-\u0430\u043F\u043F\u0430\u0440\u0430\u0442\u043D\u044B\u0445 \u0441\u0440\u0435\u0434\u0441\u0442\u0432" },
+  { code: "\u041F\u041A 3.4", label: "\u041F\u041A 3.4.", text: "\u041E\u0441\u0443\u0449\u0435\u0441\u0442\u0432\u043B\u044F\u0442\u044C \u0443\u0441\u0442\u0440\u0430\u043D\u0435\u043D\u0438\u0435 \u043D\u0435\u0442\u0438\u043F\u0438\u0447\u043D\u044B\u0445 \u043D\u0435\u0438\u0441\u043F\u0440\u0430\u0432\u043D\u043E\u0441\u0442\u0435\u0439 \u0432 \u0440\u0430\u0431\u043E\u0442\u0435 \u0441\u0435\u0442\u0435\u0432\u043E\u0439 \u0438\u043D\u0444\u0440\u0430\u0441\u0442\u0440\u0443\u043A\u0442\u0443\u0440\u044B" },
+  { code: "\u041F\u041A 3.5", label: "\u041F\u041A 3.5.", text: "\u041C\u043E\u0434\u0435\u0440\u043D\u0438\u0437\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u0441\u0435\u0442\u0435\u0432\u044B\u0435 \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0430 \u0438\u043D\u0444\u043E\u0440\u043C\u0430\u0446\u0438\u043E\u043D\u043D\u043E-\u043A\u043E\u043C\u043C\u0443\u043D\u0438\u043A\u0430\u0446\u0438\u043E\u043D\u043D\u044B\u0445 \u0441\u0438\u0441\u0442\u0435\u043C" }
+];
+var DPK_PM03 = [
+  { code: "\u0414\u041F\u041A 3.6", label: "\u0414\u041F\u041A 3.6.", text: "\u0420\u0430\u0431\u043E\u0442\u0430 \u0441 \u0441\u0438\u0441\u0442\u0435\u043C\u0430\u043C\u0438 \u0438\u043D\u0444\u043E\u0440\u043C\u0430\u0446\u0438\u043E\u043D\u043D\u043E\u0439 \u0431\u0435\u0437\u043E\u043F\u0430\u0441\u043D\u043E\u0441\u0442\u0438" },
+  { code: "\u0414\u041F\u041A 3.7", label: "\u0414\u041F\u041A 3.7.", text: "\u041E\u0441\u0443\u0449\u0435\u0441\u0442\u0432\u043B\u044F\u0442\u044C \u043F\u043E\u0438\u0441\u043A, \u0445\u0440\u0430\u043D\u0435\u043D\u0438\u0435, \u043E\u0431\u0440\u0430\u0431\u043E\u0442\u043A\u0443 \u0438 \u0430\u043D\u0430\u043B\u0438\u0437 \u0438\u043D\u0444\u043E\u0440\u043C\u0430\u0446\u0438\u0438 \u0438\u0437 \u0440\u0430\u0437\u043B\u0438\u0447\u043D\u044B\u0445 \u0438\u0441\u0442\u043E\u0447\u043D\u0438\u043A\u043E\u0432 \u0438 \u0431\u0430\u0437 \u0434\u0430\u043D\u043D\u044B\u0445, \u043F\u0440\u0435\u0434\u0441\u0442\u0430\u0432\u043B\u044F\u0442\u044C \u0435\u0435 \u0432 \u0442\u0440\u0435\u0431\u0443\u0435\u043C\u043E\u043C \u0444\u043E\u0440\u043C\u0430\u0442\u0435 \u0441 \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u043D\u0438\u0435\u043C \u0441\u0435\u0442\u0435\u0432\u044B\u0445 \u0442\u0435\u0445\u043D\u043E\u043B\u043E\u0433\u0438\u0439" },
+  { code: "\u0414\u041F\u041A 3.8", label: "\u0414\u041F\u041A 3.8.", text: "\u0421\u043F\u043E\u0441\u043E\u0431\u044B \u043F\u0440\u0438\u043C\u0435\u043D\u0435\u043D\u0438\u044F \u0430\u043F\u043F\u0430\u0440\u0430\u0442\u043D\u044B\u0445 \u043A\u043B\u044E\u0447\u0435\u0439 \u0434\u043B\u044F \u0437\u0430\u0449\u0438\u0442\u044B \u043F\u0440\u043E\u0433\u0440\u0430\u043C\u043C\u043D\u044B\u0445 \u043F\u0440\u043E\u0434\u0443\u043A\u0442\u043E\u0432 \u043E\u0442 \u043D\u0435\u043B\u0435\u0433\u0430\u043B\u044C\u043D\u043E\u0433\u043E \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u043D\u0438\u044F \u0438 \u0438\u043D\u0444\u043E\u0440\u043C\u0430\u0446\u0438\u043E\u043D\u043D\u044B\u0445 \u043F\u0440\u043E\u0446\u0435\u0441\u0441\u043E\u0432 \u0438\u0445 \u043F\u0440\u0438\u043C\u0435\u043D\u0435\u043D\u0438\u044F \u0432 \u043F\u0440\u043E\u0433\u0440\u0430\u043C\u043C\u043D\u043E\u043C \u043A\u043E\u0434\u0435" }
+];
+function mod(code, name, hours, practices) {
+  return { code, name, hours, practices };
+}
+function practice(code, name, kind, hours, pk, ok, dpk) {
+  return { code, name, kind, hours, pk, ok, dpk };
+}
+var BUILTIN_PROGRAMS = [
+  {
+    specialtyCode: "09.02.06",
+    specialtyName: "\u0421\u0435\u0442\u0435\u0432\u043E\u0435 \u0438 \u0441\u0438\u0441\u0442\u0435\u043C\u043D\u043E\u0435 \u0430\u0434\u043C\u0438\u043D\u0438\u0441\u0442\u0440\u0438\u0440\u043E\u0432\u0430\u043D\u0438\u0435",
+    years: [
+      {
+        year: 2025,
+        modules: [
+          mod("\u041F\u041C.01", "\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0430 \u0441\u0435\u0442\u0435\u0432\u043E\u0439 \u0438\u043D\u0444\u0440\u0430\u0441\u0442\u0440\u0443\u043A\u0442\u0443\u0440\u044B", 504, [
+            practice("\u0423\u041F.01.01", "\u0423\u0447\u0435\u0431\u043D\u0430\u044F \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0430", "\u0443\u0447\u0435\u0431\u043D\u0430\u044F", 72, PK_PM01, OK_ALL, DPK_PM01),
+            practice("\u041F\u041F.01.01", "\u041F\u0440\u043E\u0438\u0437\u0432\u043E\u0434\u0441\u0442\u0432\u0435\u043D\u043D\u0430\u044F \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0430", "\u043F\u0440\u043E\u0438\u0437\u0432\u043E\u0434\u0441\u0442\u0432\u0435\u043D\u043D\u0430\u044F", 288, PK_PM01, OK_ALL, DPK_PM01)
+          ]),
+          mod("\u041F\u041C.02", "\u041E\u0440\u0433\u0430\u043D\u0438\u0437\u0430\u0446\u0438\u044F \u0441\u0435\u0442\u0435\u0432\u043E\u0433\u043E \u0430\u0434\u043C\u0438\u043D\u0438\u0441\u0442\u0440\u0438\u0440\u043E\u0432\u0430\u043D\u0438\u044F \u043E\u043F\u0435\u0440\u0430\u0446\u0438\u043E\u043D\u043D\u044B\u0445 \u0441\u0438\u0441\u0442\u0435\u043C", 952, [
+            practice("\u0423\u041F.02.02", "\u0423\u0447\u0435\u0431\u043D\u0430\u044F \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0430", "\u0443\u0447\u0435\u0431\u043D\u0430\u044F", 180, PK_PM02, OK_ALL, DPK_PM02),
+            practice("\u041F\u041F.02.02", "\u041F\u0440\u043E\u0438\u0437\u0432\u043E\u0434\u0441\u0442\u0432\u0435\u043D\u043D\u0430\u044F \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0430", "\u043F\u0440\u043E\u0438\u0437\u0432\u043E\u0434\u0441\u0442\u0432\u0435\u043D\u043D\u0430\u044F", 504, PK_PM02, OK_ALL, DPK_PM02)
+          ]),
+          mod("\u041F\u041C.03", "\u042D\u043A\u0441\u043F\u043B\u0443\u0430\u0442\u0430\u0446\u0438\u044F \u043E\u0431\u044A\u0435\u043A\u0442\u043E\u0432 \u0441\u0435\u0442\u0435\u0432\u043E\u0439 \u0438\u043D\u0444\u0440\u0430\u0441\u0442\u0440\u0443\u043A\u0442\u0443\u0440\u044B", 600, [
+            practice("\u0423\u041F.03.03", "\u0423\u0447\u0435\u0431\u043D\u0430\u044F \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0430", "\u0443\u0447\u0435\u0431\u043D\u0430\u044F", 180, PK_PM03, OK_ALL, DPK_PM03),
+            practice("\u041F\u041F.03.03", "\u041F\u0440\u043E\u0438\u0437\u0432\u043E\u0434\u0441\u0442\u0432\u0435\u043D\u043D\u0430\u044F \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0430", "\u043F\u0440\u043E\u0438\u0437\u0432\u043E\u0434\u0441\u0442\u0432\u0435\u043D\u043D\u0430\u044F", 288, PK_PM03, OK_ALL, DPK_PM03)
+          ])
+        ]
+      },
+      {
+        year: 2024,
+        modules: [
+          mod("\u041F\u041C.01", "\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0430 \u0441\u0435\u0442\u0435\u0432\u043E\u0439 \u0438\u043D\u0444\u0440\u0430\u0441\u0442\u0440\u0443\u043A\u0442\u0443\u0440\u044B", 518, [
+            practice("\u0423\u041F.01", "\u0423\u0447\u0435\u0431\u043D\u0430\u044F \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0430", "\u0443\u0447\u0435\u0431\u043D\u0430\u044F", 36, PK_PM01, OK_ALL, DPK_PM01),
+            practice("\u041F\u041F.01", "\u041F\u0440\u043E\u0438\u0437\u0432\u043E\u0434\u0441\u0442\u0432\u0435\u043D\u043D\u0430\u044F \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0430", "\u043F\u0440\u043E\u0438\u0437\u0432\u043E\u0434\u0441\u0442\u0432\u0435\u043D\u043D\u0430\u044F", 324, PK_PM01, OK_ALL, DPK_PM01)
+          ]),
+          mod("\u041F\u041C.02", "\u041E\u0440\u0433\u0430\u043D\u0438\u0437\u0430\u0446\u0438\u044F \u0441\u0435\u0442\u0435\u0432\u043E\u0433\u043E \u0430\u0434\u043C\u0438\u043D\u0438\u0441\u0442\u0440\u0438\u0440\u043E\u0432\u0430\u043D\u0438\u044F \u043E\u043F\u0435\u0440\u0430\u0446\u0438\u043E\u043D\u043D\u044B\u0445 \u0441\u0438\u0441\u0442\u0435\u043C", 942, [
+            practice("\u0423\u041F.02", "\u0423\u0447\u0435\u0431\u043D\u0430\u044F \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0430", "\u0443\u0447\u0435\u0431\u043D\u0430\u044F", 144, PK_PM02, OK_ALL, DPK_PM02),
+            practice("\u041F\u041F.02", "\u041F\u0440\u043E\u0438\u0437\u0432\u043E\u0434\u0441\u0442\u0432\u0435\u043D\u043D\u0430\u044F \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0430", "\u043F\u0440\u043E\u0438\u0437\u0432\u043E\u0434\u0441\u0442\u0432\u0435\u043D\u043D\u0430\u044F", 576, PK_PM02, OK_ALL, DPK_PM02)
+          ]),
+          mod("\u041F\u041C.03", "\u042D\u043A\u0441\u043F\u043B\u0443\u0430\u0442\u0430\u0446\u0438\u044F \u043E\u0431\u044A\u0435\u043A\u0442\u043E\u0432 \u0441\u0435\u0442\u0435\u0432\u043E\u0439 \u0438\u043D\u0444\u0440\u0430\u0441\u0442\u0440\u0443\u043A\u0442\u0443\u0440\u044B", 620, [
+            practice("\u0423\u041F.03", "\u0423\u0447\u0435\u0431\u043D\u0430\u044F \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0430", "\u0443\u0447\u0435\u0431\u043D\u0430\u044F", 108, PK_PM03, OK_ALL, DPK_PM03),
+            practice("\u041F\u041F.03", "\u041F\u0440\u043E\u0438\u0437\u0432\u043E\u0434\u0441\u0442\u0432\u0435\u043D\u043D\u0430\u044F \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0430", "\u043F\u0440\u043E\u0438\u0437\u0432\u043E\u0434\u0441\u0442\u0432\u0435\u043D\u043D\u0430\u044F", 324, PK_PM03, OK_ALL, DPK_PM03)
+          ])
+        ]
+      }
+    ]
+  }
+];
+var CUSTOM_PROGRAMS = [];
+function cleanText(v) {
+  return String(v ?? "").trim();
+}
+function normalizePmCode(pmCode) {
+  let pm = cleanText(pmCode).toUpperCase().replace(/\s+/g, " ").replace(/^ПМ\.?/, "\u041F\u041C.");
+  pm = pm.replace(/^ПМ\.(\d)$/, "\u041F\u041C.0$1");
+  return pm;
+}
+function cleanDefs(list) {
+  if (!Array.isArray(list)) return [];
+  return list.map((x3) => ({
+    code: cleanText(x3?.code),
+    label: cleanText(x3?.label || x3?.code),
+    text: cleanText(x3?.text)
+  })).filter((x3) => x3.code && x3.text);
+}
+function normKind(v) {
+  return v === "\u0443\u0447\u0435\u0431\u043D\u0430\u044F" || v === "\u043F\u0440\u043E\u0438\u0437\u0432\u043E\u0434\u0441\u0442\u0432\u0435\u043D\u043D\u0430\u044F" || v === "\u043F\u0440\u0435\u0434\u0434\u0438\u043F\u043B\u043E\u043C\u043D\u0430\u044F" ? v : void 0;
+}
+function kindName(kind) {
+  if (kind === "\u0443\u0447\u0435\u0431\u043D\u0430\u044F") return "\u0423\u0447\u0435\u0431\u043D\u0430\u044F \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0430";
+  if (kind === "\u043F\u0440\u0435\u0434\u0434\u0438\u043F\u043B\u043E\u043C\u043D\u0430\u044F") return "\u041F\u0440\u0435\u0434\u0434\u0438\u043F\u043B\u043E\u043C\u043D\u0430\u044F \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0430";
+  return "\u041F\u0440\u043E\u0438\u0437\u0432\u043E\u0434\u0441\u0442\u0432\u0435\u043D\u043D\u0430\u044F \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0430";
+}
+function normName(s) {
+  return cleanText(s).toLowerCase().replace(/ё/g, "\u0435").replace(/\s+/g, " ");
+}
+function normalizePractice(raw, fallbackKind) {
+  if (!raw || typeof raw !== "object") return null;
+  const kind = normKind(raw.kind ?? raw.practiceKind ?? fallbackKind);
+  const name = cleanText(raw.name ?? raw.practiceName ?? raw.title) || kindName(kind);
+  const ok = cleanDefs(raw.ok ?? raw.OK ?? raw["\u041E\u041A"]);
+  const pk = cleanDefs(raw.pk ?? raw.PK ?? raw["\u041F\u041A"]);
+  const dpk = cleanDefs(raw.dpk ?? raw.DPK ?? raw["\u0414\u041F\u041A"]);
+  if (!name && !ok.length && !pk.length && !dpk.length) return null;
+  const p = { name, ok, pk, dpk };
+  const code = cleanText(raw.code ?? raw.index ?? raw.practiceCode);
+  if (code) p.code = code;
+  if (kind) p.kind = kind;
+  const hoursNum = Number(raw.hours);
+  if (Number.isFinite(hoursNum) && hoursNum > 0) p.hours = hoursNum;
+  return p;
+}
+function normalizeModule(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const code = normalizePmCode(cleanText(raw.code ?? raw.pmCode ?? raw.pm)) || cleanText(raw.code ?? raw.pmCode ?? raw.pm).toUpperCase();
+  const name = cleanText(raw.name ?? raw.pmName ?? raw.title);
+  if (!code && !name) return null;
+  const practiceKind = normKind(raw.practiceKind ?? raw.kind);
+  const moduleDef = {
+    code: code || name,
+    name: name || code,
+    practices: []
+  };
+  const hoursNum = Number(raw.hours);
+  if (Number.isFinite(hoursNum) && hoursNum > 0) moduleDef.hours = hoursNum;
+  const practicesRaw = Array.isArray(raw.practices) ? raw.practices : Array.isArray(raw.practice) ? raw.practice : [];
+  const practices = practicesRaw.map((p) => normalizePractice(p, practiceKind)).filter(Boolean);
+  if (practices.length) {
+    moduleDef.practices = practices;
+  } else {
+    const legacy = normalizePractice(
+      {
+        code: raw.practiceCode,
+        name: raw.practiceName,
+        kind: practiceKind || raw.kind,
+        hours: raw.practiceHours,
+        ok: raw.ok ?? raw.OK ?? raw["\u041E\u041A"],
+        pk: raw.pk ?? raw.PK ?? raw["\u041F\u041A"],
+        dpk: raw.dpk ?? raw.DPK ?? raw["\u0414\u041F\u041A"]
+      },
+      practiceKind
+    );
+    if (legacy) moduleDef.practices = [legacy];
+  }
+  return moduleDef;
+}
+function normalizeYear(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const year = Number(raw.year ?? raw.admissionYear ?? raw.admission_year);
+  if (!Number.isInteger(year) || year < 1990 || year > 2100) return null;
+  const modsRaw = Array.isArray(raw.modules) ? raw.modules : Array.isArray(raw.programs) ? raw.programs : [];
+  const modules = modsRaw.map(normalizeModule).filter(Boolean);
+  return { year, modules };
+}
+function cloneDefs(list) {
+  return (list || []).map((x3) => ({ code: x3.code, label: x3.label, text: x3.text }));
+}
+function clonePractice(p) {
+  return {
+    name: p.name,
+    ...p.code ? { code: p.code } : {},
+    ...p.kind ? { kind: p.kind } : {},
+    ...p.hours ? { hours: p.hours } : {},
+    ok: cloneDefs(p.ok),
+    pk: cloneDefs(p.pk),
+    dpk: cloneDefs(p.dpk)
+  };
+}
+function cloneProgram(p) {
+  return {
+    specialtyCode: p.specialtyCode,
+    specialtyName: p.specialtyName,
+    years: (p.years || []).slice().sort((a, b) => b.year - a.year).map((y) => ({
+      year: y.year,
+      modules: (y.modules || []).map((m) => ({
+        code: m.code,
+        name: m.name,
+        ...m.hours ? { hours: m.hours } : {},
+        practices: (m.practices || []).map(clonePractice)
+      }))
+    }))
+  };
+}
+function normalizePrograms(raw) {
+  let arr = [];
+  if (Array.isArray(raw)) arr = raw;
+  else if (raw && typeof raw === "object" && Array.isArray(raw.programs)) arr = raw.programs;
+  else if (raw && typeof raw === "object" && (raw.specialtyCode || raw.years)) arr = [raw];
+  const out = [];
+  for (const item of arr) {
+    if (!item || typeof item !== "object") continue;
+    const specialtyCode = cleanText(item.specialtyCode ?? item.code);
+    const specialtyName = cleanText(item.specialtyName ?? item.name ?? item.title);
+    if (!specialtyCode && !specialtyName) continue;
+    const yearsRaw = Array.isArray(item.years) ? item.years : item.year != null ? [{ year: item.year, modules: item.modules || [] }] : [];
+    const yearMap = /* @__PURE__ */ new Map();
+    for (const y of yearsRaw) {
+      const norm = normalizeYear(y);
+      if (!norm) continue;
+      const prev = yearMap.get(norm.year);
+      if (prev) prev.modules.push(...norm.modules);
+      else yearMap.set(norm.year, norm);
+    }
+    if (!yearMap.size) continue;
+    out.push({
+      specialtyCode: specialtyCode || specialtyName,
+      specialtyName: specialtyName || specialtyCode,
+      years: [...yearMap.values()].sort((a, b) => b.year - a.year)
+    });
+  }
+  return out;
+}
+function setCustomPrograms(programs) {
+  CUSTOM_PROGRAMS = normalizePrograms(programs);
+}
+function mergeProgramCatalogs(base, incoming) {
+  const map = /* @__PURE__ */ new Map();
+  for (const p of [...normalizePrograms(base), ...normalizePrograms(incoming)]) {
+    const key = specKey(p.specialtyCode, p.specialtyName);
+    const cur = map.get(key);
+    if (!cur) {
+      map.set(key, cloneProgram(p));
+      continue;
+    }
+    const years = /* @__PURE__ */ new Map();
+    for (const y of cur.years) years.set(y.year, y);
+    for (const y of p.years) years.set(y.year, y);
+    map.set(key, {
+      specialtyCode: cur.specialtyCode || p.specialtyCode,
+      specialtyName: p.specialtyName || cur.specialtyName,
+      years: [...years.values()].sort((a, b) => b.year - a.year)
+    });
+  }
+  return [...map.values()];
+}
+function builtinPrograms() {
+  return BUILTIN_PROGRAMS.map(cloneProgram);
+}
+function customPrograms() {
+  return CUSTOM_PROGRAMS.map(cloneProgram);
+}
+function specKey(code, name = "") {
+  const c = cleanText(code).toLowerCase().replace(/\s+/g, "");
+  if (c) return `code:${c}`;
+  return `name:${nameKey(name)}`;
+}
+function nameKey(name) {
+  return String(name || "").toLowerCase().replace(/ё/g, "\u0435").replace(/[^a-zа-я0-9]+/g, "");
+}
+function allPrograms() {
+  const map = /* @__PURE__ */ new Map();
+  for (const p of builtinPrograms()) map.set(specKey(p.specialtyCode, p.specialtyName), p);
+  for (const p of customPrograms()) {
+    const key = specKey(p.specialtyCode, p.specialtyName);
+    const base = map.get(key);
+    if (!base) {
+      map.set(key, p);
+      continue;
+    }
+    const years = /* @__PURE__ */ new Map();
+    for (const y of base.years) years.set(y.year, y);
+    for (const y of p.years) years.set(y.year, y);
+    map.set(key, {
+      specialtyCode: base.specialtyCode || p.specialtyCode,
+      specialtyName: p.specialtyName || base.specialtyName,
+      years: [...years.values()].sort((a, b) => b.year - a.year)
+    });
+  }
+  return [...map.values()];
+}
+function findSpecialtyProgram(specialtyCode, specialtyName = "") {
+  const list = allPrograms();
+  const code = cleanText(specialtyCode).toLowerCase().replace(/\s+/g, "");
+  if (code) {
+    const byCode = list.find((p) => cleanText(p.specialtyCode).toLowerCase().replace(/\s+/g, "") === code);
+    if (byCode) return byCode;
+  }
+  const n = nameKey(specialtyName);
+  if (n.length >= 5) {
+    const byName = list.find((p) => {
+      const pn = nameKey(p.specialtyName);
+      if (!pn) return false;
+      return pn === n || pn.includes(n) || n.includes(pn);
+    });
+    if (byName) return byName;
+  }
+  return null;
+}
+function getProgramYears(specialtyCode, specialtyName = "") {
+  const p = findSpecialtyProgram(specialtyCode, specialtyName);
+  if (!p) return [];
+  return [...new Set(p.years.map((y) => y.year))].sort((a, b) => b - a);
+}
+function getProgramModules(specialtyCode, admissionYear, specialtyName = "") {
+  if (admissionYear == null || !Number.isFinite(Number(admissionYear))) return [];
+  const p = findSpecialtyProgram(specialtyCode, specialtyName);
+  if (!p) return [];
+  const y = p.years.find((x3) => x3.year === Number(admissionYear));
+  return y ? y.modules : [];
+}
+function findProgramModule(specialtyCode, admissionYear, pmCode, specialtyName = "") {
+  const code = normalizePmCode(pmCode);
+  if (!code) return null;
+  const mods = getProgramModules(specialtyCode, admissionYear, specialtyName);
+  return mods.find((m) => normalizePmCode(m.code) === code) || null;
+}
+function findProgramModuleAnyYear(specialtyCode, pmCode, specialtyName = "") {
+  const p = findSpecialtyProgram(specialtyCode, specialtyName);
+  if (!p) return null;
+  const code = normalizePmCode(pmCode);
+  if (!code) return null;
+  for (const y of p.years) {
+    const m = y.modules.find((x3) => normalizePmCode(x3.code) === code);
+    if (m) return m;
+  }
+  return null;
+}
+function findPracticeForModule(mod2, practiceName = "", practiceKind = "") {
+  const list = mod2?.practices || [];
+  if (!list.length) return null;
+  const nameKeyV = normName(practiceName);
+  if (nameKeyV) {
+    const exact = list.find((p) => normName(p.name) === nameKeyV || normName(p.code || "") === nameKeyV || p.kind && normName(p.kind) === nameKeyV);
+    if (exact) return exact;
+  }
+  const kindKey = normName(practiceKind);
+  if (kindKey) {
+    const byKind = list.find((p) => p.kind && normName(p.kind) === kindKey);
+    if (byKind) return byKind;
+    const byName = list.find((p) => normName(p.name).includes(kindKey));
+    if (byName) return byName;
+  }
+  return list.length === 1 ? list[0] : null;
+}
+function programEditorSeed() {
+  return CUSTOM_PROGRAMS.length ? customPrograms() : builtinPrograms();
+}
+function programJsonExample() {
+  return [
+    {
+      specialtyCode: "09.02.06",
+      specialtyName: "\u0421\u0435\u0442\u0435\u0432\u043E\u0435 \u0438 \u0441\u0438\u0441\u0442\u0435\u043C\u043D\u043E\u0435 \u0430\u0434\u043C\u0438\u043D\u0438\u0441\u0442\u0440\u0438\u0440\u043E\u0432\u0430\u043D\u0438\u0435",
+      years: [
+        {
+          year: 2025,
+          modules: [
+            {
+              code: "\u041F\u041C.01",
+              name: "\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0430 \u0441\u0435\u0442\u0435\u0432\u043E\u0439 \u0438\u043D\u0444\u0440\u0430\u0441\u0442\u0440\u0443\u043A\u0442\u0443\u0440\u044B",
+              hours: 504,
+              practices: [
+                {
+                  code: "\u0423\u041F.01.01",
+                  name: "\u0423\u0447\u0435\u0431\u043D\u0430\u044F \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0430",
+                  kind: "\u0443\u0447\u0435\u0431\u043D\u0430\u044F",
+                  hours: 72,
+                  pk: [{ code: "\u041F\u041A 1.1", label: "\u041F\u041A 1.1.", text: "\u0422\u0435\u043A\u0441\u0442 \u043F\u0440\u043E\u0444\u0435\u0441\u0441\u0438\u043E\u043D\u0430\u043B\u044C\u043D\u043E\u0439 \u043A\u043E\u043C\u043F\u0435\u0442\u0435\u043D\u0446\u0438\u0438" }],
+                  ok: [{ code: "\u041E\u041A 01", label: "\u041E\u041A 01.", text: "\u0422\u0435\u043A\u0441\u0442 \u043E\u0431\u0449\u0435\u0439 \u043A\u043E\u043C\u043F\u0435\u0442\u0435\u043D\u0446\u0438\u0438" }],
+                  dpk: [{ code: "\u0414\u041F\u041A 1.8", label: "\u0414\u041F\u041A 1.8.", text: "\u0422\u0435\u043A\u0441\u0442 \u0434\u043E\u043F\u043E\u043B\u043D\u0438\u0442\u0435\u043B\u044C\u043D\u043E\u0439 \u043F\u0440\u043E\u0444\u0435\u0441\u0441\u0438\u043E\u043D\u0430\u043B\u044C\u043D\u043E\u0439 \u043A\u043E\u043C\u043F\u0435\u0442\u0435\u043D\u0446\u0438\u0438" }]
+                },
+                {
+                  code: "\u041F\u041F.01.01",
+                  name: "\u041F\u0440\u043E\u0438\u0437\u0432\u043E\u0434\u0441\u0442\u0432\u0435\u043D\u043D\u0430\u044F \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0430",
+                  kind: "\u043F\u0440\u043E\u0438\u0437\u0432\u043E\u0434\u0441\u0442\u0432\u0435\u043D\u043D\u0430\u044F",
+                  hours: 288,
+                  pk: [{ code: "\u041F\u041A 1.1", label: "\u041F\u041A 1.1.", text: "\u0422\u0435\u043A\u0441\u0442 \u043F\u0440\u043E\u0444\u0435\u0441\u0441\u0438\u043E\u043D\u0430\u043B\u044C\u043D\u043E\u0439 \u043A\u043E\u043C\u043F\u0435\u0442\u0435\u043D\u0446\u0438\u0438" }],
+                  ok: [{ code: "\u041E\u041A 01", label: "\u041E\u041A 01.", text: "\u0422\u0435\u043A\u0441\u0442 \u043E\u0431\u0449\u0435\u0439 \u043A\u043E\u043C\u043F\u0435\u0442\u0435\u043D\u0446\u0438\u0438" }],
+                  dpk: []
+                }
+              ]
+            }
+          ]
+        },
+        {
+          year: 2024,
+          modules: [
+            {
+              code: "\u041F\u041C.01",
+              name: "\u041D\u0430\u0438\u043C\u0435\u043D\u043E\u0432\u0430\u043D\u0438\u0435 \u043C\u043E\u0434\u0443\u043B\u044F \u043F\u043E \u043F\u0440\u043E\u0433\u0440\u0430\u043C\u043C\u0435 2024 \u0433\u043E\u0434\u0430",
+              practices: [
+                {
+                  code: "\u0423\u041F.01",
+                  name: "\u0423\u0447\u0435\u0431\u043D\u0430\u044F \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0430",
+                  kind: "\u0443\u0447\u0435\u0431\u043D\u0430\u044F",
+                  pk: [{ code: "\u041F\u041A 1.1", label: "\u041F\u041A 1.1.", text: "\u0422\u0435\u043A\u0441\u0442 \u043F\u0440\u043E\u0444\u0435\u0441\u0441\u0438\u043E\u043D\u0430\u043B\u044C\u043D\u043E\u0439 \u043A\u043E\u043C\u043F\u0435\u0442\u0435\u043D\u0446\u0438\u0438" }],
+                  ok: [{ code: "\u041E\u041A 01", label: "\u041E\u041A 01.", text: "\u0422\u0435\u043A\u0441\u0442 \u043E\u0431\u0449\u0435\u0439 \u043A\u043E\u043C\u043F\u0435\u0442\u0435\u043D\u0446\u0438\u0438" }],
+                  dpk: []
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ];
+}
+
+// src/core/competencies.ts
 var SETS = {
   "09.02.06|\u041F\u041C.01": { pk: PK_PM01, ok: OK_ALL }
 };
@@ -59,7 +465,7 @@ function competenceKey(specialtyCode, pmCode) {
   pm = pm.replace(/^ПМ\.(\d)$/, "\u041F\u041C.0$1");
   return `${spec}|${pm}`;
 }
-function cleanDefs(list) {
+function cleanDefs2(list) {
   if (!Array.isArray(list)) return [];
   return list.map((x3) => ({
     code: String(x3?.code || "").trim(),
@@ -74,8 +480,8 @@ function setCustomCompetenceSets(sets) {
       const spec = String(s?.specialtyCode || "").trim();
       const pm = String(s?.pmCode || "").trim();
       if (!spec && !pm) continue;
-      const pk = cleanDefs(s?.pk);
-      const ok = cleanDefs(s?.ok);
+      const pk = cleanDefs2(s?.pk);
+      const ok = cleanDefs2(s?.ok);
       if (!pk.length && !ok.length) continue;
       next[competenceKey(spec, pm)] = { pk, ok };
     }
@@ -88,8 +494,8 @@ function normalizeCompetenceSets(sets) {
   for (const s of sets) {
     const specialtyCode = String(s?.specialtyCode || "").trim();
     const pmCode = String(s?.pmCode || "").trim();
-    const pk = cleanDefs(s?.pk);
-    const ok = cleanDefs(s?.ok);
+    const pk = cleanDefs2(s?.pk);
+    const ok = cleanDefs2(s?.ok);
     if (!specialtyCode && !pmCode || !pk.length && !ok.length) continue;
     out.push({ specialtyCode, pmCode, title: s?.title ? String(s.title) : void 0, pk, ok });
   }
@@ -107,11 +513,46 @@ function allCompetenceSets() {
   }
   return [...map.values()];
 }
-function getCompetenceSet(specialtyCode, pmCode) {
+function withDpk(practice2) {
+  const seen = /* @__PURE__ */ new Set();
+  const pk = [];
+  for (const c of [...practice2.pk || [], ...practice2.dpk || []]) {
+    const code = String(c.code || "").trim().toLowerCase();
+    if (!code || seen.has(code)) continue;
+    seen.add(code);
+    pk.push(c);
+  }
+  return { pk, ok: practice2.ok || [], dpk: practice2.dpk || [] };
+}
+function getCompetenceSet(specialtyCode, pmCode, admissionYear, practiceName, practiceKind) {
   const key = competenceKey(specialtyCode, pmCode);
+  const year = admissionYear == null ? null : Number(admissionYear);
+  if (year != null && Number.isFinite(year)) {
+    const mod2 = findProgramModule(specialtyCode, year, pmCode);
+    if (mod2) {
+      let practice2 = findPracticeForModule(mod2, practiceName, practiceKind);
+      if (!practice2 && !practiceName && !practiceKind) practice2 = mod2.practices[0] || null;
+      if (practice2) {
+        const set = withDpk(practice2);
+        return { ...set, key: `${key}|${year}|${practice2.name}` };
+      }
+    }
+    const exact2 = CUSTOM_SETS[key];
+    if (exact2) return { pk: exact2.pk, ok: exact2.ok, dpk: [], key };
+    return { pk: [], ok: [], dpk: [], key: `${key}|${year}` };
+  }
+  const anyProgram = findProgramModuleAnyYear(specialtyCode, pmCode);
+  if (anyProgram) {
+    let practice2 = findPracticeForModule(anyProgram, practiceName, practiceKind);
+    if (!practice2 && !practiceName && !practiceKind) practice2 = anyProgram.practices[0] || null;
+    if (practice2) {
+      const set = withDpk(practice2);
+      return { ...set, key: `${key}|${practice2.name}` };
+    }
+  }
   const exact = CUSTOM_SETS[key] || SETS[key];
-  if (exact) return { pk: exact.pk, ok: exact.ok, key };
-  return { pk: [], ok: OK_ALL, key };
+  if (exact) return { pk: exact.pk, ok: exact.ok, dpk: [], key };
+  return { pk: [], ok: OK_ALL, dpk: [], key };
 }
 var COMPETENCE_INDEX = [...PK_PM01, ...OK_ALL];
 
@@ -657,6 +1098,7 @@ function createFlow(role = "student") {
     kind: "\u043F\u0440\u043E\u0438\u0437\u0432\u043E\u0434\u0441\u0442\u0432\u0435\u043D\u043D\u0430\u044F",
     specialtyCode: "09.02.06",
     specialtyName: "\u0421\u0435\u0442\u0435\u0432\u043E\u0435 \u0438 \u0441\u0438\u0441\u0442\u0435\u043C\u043D\u043E\u0435 \u0430\u0434\u043C\u0438\u043D\u0438\u0441\u0442\u0440\u0438\u0440\u043E\u0432\u0430\u043D\u0438\u0435",
+    admissionYear: 2025,
     pmCode: "\u041F\u041C.01",
     pmName: "\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0430 \u0441\u0435\u0442\u0435\u0432\u043E\u0439 \u0438\u043D\u0444\u0440\u0430\u0441\u0442\u0440\u0443\u043A\u0442\u0443\u0440\u044B",
     group: "",
@@ -760,6 +1202,11 @@ function normalizeProject(raw) {
     kind,
     specialtyCode: str(f.specialtyCode, baseFlow.specialtyCode),
     specialtyName: str(f.specialtyName, baseFlow.specialtyName),
+    admissionYear: (() => {
+      const y = Number(f.admissionYear);
+      return Number.isInteger(y) && y >= 1990 && y <= 2100 ? y : baseFlow.admissionYear;
+    })(),
+    practiceName: str(f.practiceName),
     pmCode: str(f.pmCode, baseFlow.pmCode),
     pmName: str(f.pmName, baseFlow.pmName),
     group: str(f.group),
@@ -2424,7 +2871,7 @@ function safeFolderName(s) {
 }
 
 // node_modules/docx/dist/index.mjs
-var __commonJSMin = (cb, mod) => () => (mod || (cb((mod = { exports: {} }).exports, mod, mod.exports), cb = null), mod.exports);
+var __commonJSMin = (cb, mod2) => () => (mod2 || (cb((mod2 = { exports: {} }).exports, mod2, mod2.exports), cb = null), mod2.exports);
 function _typeof(o) {
   "@babel/helpers - typeof";
   return _typeof = "function" == typeof Symbol && "symbol" == typeof Symbol.iterator ? function(o2) {
@@ -16508,7 +16955,7 @@ function gradeValue(map, code) {
   return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
 function averageGrade(student, ctx) {
-  const set = getCompetenceSet(ctx.flow.specialtyCode, ctx.flow.pmCode);
+  const set = getCompetenceSet(ctx.flow.specialtyCode, ctx.flow.pmCode, ctx.flow.admissionYear, ctx.flow.practiceName, ctx.flow.kind);
   const nums = [];
   for (const c of set.pk) {
     const v = gradeValue(student.pkGrades, c.code);
@@ -16529,7 +16976,7 @@ function formatAverage(avg) {
 function buildAttestationDocument(ctx) {
   const { flow, student } = ctx;
   const orgLine = [student.organization.name, student.organization.address].filter(Boolean).join(", ");
-  const set = getCompetenceSet(flow.specialtyCode, flow.pmCode);
+  const set = getCompetenceSet(flow.specialtyCode, flow.pmCode, flow.admissionYear, flow.practiceName, flow.kind);
   const cols = [7700, 2060];
   const makeTable = (header, items, grades, withTotal = false) => {
     const rows = [
@@ -16583,7 +17030,7 @@ function buildAttestationDocument(ctx) {
     P([tr(`\u0432 \u043E\u0440\u0433\u0430\u043D\u0438\u0437\u0430\u0446\u0438\u0438: ${orgLine || "________________________________"}`, { size: 24 })], { before: 60, keepNext: true }),
     caption("(\u043D\u0430\u0438\u043C\u0435\u043D\u043E\u0432\u0430\u043D\u0438\u0435 \u041F\u0440\u0435\u0434\u043F\u0440\u0438\u044F\u0442\u0438\u044F, \u044E\u0440\u0438\u0434\u0438\u0447\u0435\u0441\u043A\u0438\u0439 \u0430\u0434\u0440\u0435\u0441)"),
     P([tr("")], { before: 80 }),
-    makeTable("\u041E\u0446\u0435\u043D\u0438\u0432\u0430\u0435\u043C\u044B\u0435 \u043F\u0440\u043E\u0444\u0435\u0441\u0441\u0438\u043E\u043D\u0430\u043B\u044C\u043D\u044B\u0435 \u043A\u043E\u043C\u043F\u0435\u0442\u0435\u043D\u0446\u0438\u0438", set.pk, student.pkGrades),
+    makeTable("\u041E\u0446\u0435\u043D\u0438\u0432\u0430\u0435\u043C\u044B\u0435 \u043F\u0440\u043E\u0444\u0435\u0441\u0441\u0438\u043E\u043D\u0430\u043B\u044C\u043D\u044B\u0435 \u043A\u043E\u043C\u043F\u0435\u0442\u0435\u043D\u0446\u0438\u0438 (\u041F\u041A \u0438 \u0414\u041F\u041A)", set.pk, student.pkGrades),
     P([tr("")], { before: 120 }),
     makeTable("\u041E\u0446\u0435\u043D\u0438\u0432\u0430\u0435\u043C\u044B\u0435 \u043E\u0431\u0449\u0438\u0435 \u043A\u043E\u043C\u043F\u0435\u0442\u0435\u043D\u0446\u0438\u0438", set.ok, student.okGrades, true),
     signatureLine("\u0420\u0443\u043A\u043E\u0432\u043E\u0434\u0438\u0442\u0435\u043B\u044C \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438 \u043E\u0442 \u0413\u0411\u041F\u041E\u0423 \u041A\u0410\u0418\u0422 \u2116 20", flow.collegeSupervisor, 24, 240),
@@ -16760,7 +17207,7 @@ function buildDiaryDocument(ctx) {
 
 // src/core/grades.ts
 function studentAverage(flow, st) {
-  const set = getCompetenceSet(flow.specialtyCode, flow.pmCode);
+  const set = getCompetenceSet(flow.specialtyCode, flow.pmCode, flow.admissionYear, flow.practiceName, flow.kind);
   const nums = [];
   for (const c of set.pk) {
     const v = st.pkGrades?.[c.code];
@@ -16797,7 +17244,7 @@ var HEAD = ["\u2116", "\u0424\u0418\u041E", "\u0413\u043E\u0442\u043E\u0432\u043
 var COLS = [420, 2920, 1120, 760, 760, 900, 1e3, 900, 980];
 function buildSummaryDocument(file) {
   const { flow } = file;
-  const set = getCompetenceSet(flow.specialtyCode, flow.pmCode);
+  const set = getCompetenceSet(flow.specialtyCode, flow.pmCode, flow.admissionYear, flow.practiceName, flow.kind);
   const allItems = [...set.pk, ...set.ok];
   const rows = file.students.map((st, i3) => {
     const status = studentStatus(flow, st);
@@ -17639,6 +18086,8 @@ export {
   KIND_LABEL,
   MONTHS_GEN,
   MONTHS_NOM,
+  OK_ALL,
+  PK_PM01,
   PRACTICE_KINDS,
   STUDENT_DOC_FILES,
   STYLE,
@@ -17652,6 +18101,7 @@ export {
   aiContextFromFlow,
   aiPromptFileName,
   allCompetenceSets,
+  allPrograms,
   allocateDays,
   applyImportedTabyel,
   applyTemplateToStudent,
@@ -17668,6 +18118,7 @@ export {
   buildTabyelWorkbook,
   buildXlsx,
   builtinCompetenceSets,
+  builtinPrograms,
   cleanFio,
   cloneDiary,
   cloneOrganization,
@@ -17679,6 +18130,7 @@ export {
   createFlow,
   createProject,
   createStudent,
+  customPrograms,
   deadlineInfo,
   declineFioGenitive,
   defaultAiContext,
@@ -17695,7 +18147,11 @@ export {
   exampleGroupBackup,
   exampleStudentProject,
   exampleTemplateFile,
+  findPracticeForModule,
+  findProgramModule,
+  findProgramModuleAnyYear,
   findSimilarFios,
+  findSpecialtyProgram,
   fioFileStem,
   fmtDot,
   fmtLong,
@@ -17706,6 +18162,8 @@ export {
   generateSummaryDocx,
   getCompetenceSet,
   getHeaderLines,
+  getProgramModules,
+  getProgramYears,
   gradeFromAverage,
   gradeHint,
   groupByOrg,
@@ -17721,12 +18179,15 @@ export {
   levenshtein,
   listWorkdays,
   looksLikeFio,
+  mergeProgramCatalogs,
   monthLabel,
   monthTitle,
   monthsBetween,
   normFio,
   normalizeCompetenceSets,
   normalizeGradeLabel,
+  normalizePmCode,
+  normalizePrograms,
   normalizeProject,
   normalizeTabyelMarks,
   parseCsvLoose,
@@ -17737,6 +18198,8 @@ export {
   parseTabyelRows,
   periodDot,
   periodLong,
+  programEditorSeed,
+  programJsonExample,
   projectJson,
   readXlsxRows,
   readXlsxSheets,
@@ -17745,6 +18208,7 @@ export {
   safeFolderName,
   sanitizeSheetName,
   setCustomCompetenceSets,
+  setCustomPrograms,
   setHeaderLines,
   shortFio,
   splitFio,

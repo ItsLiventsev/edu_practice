@@ -10,7 +10,7 @@ export interface GradeHint {
 
 /** Средний балл по оценкам ПК и ОК (только выставленные). */
 export function studentAverage(flow: Flow, st: StudentRecord): number | null {
-  const set = getCompetenceSet(flow.specialtyCode, flow.pmCode);
+  const set = getCompetenceSet(flow.specialtyCode, flow.pmCode, flow.admissionYear, flow.practiceName, flow.kind);
   const nums: number[] = [];
   for (const c of set.pk) {
     const v = st.pkGrades?.[c.code];

@@ -266,7 +266,7 @@ export function DiaryPreview({ file, student }: PreviewProps) {
 
 export function AttestationPreview({ file, student }: PreviewProps) {
   const flow = file.flow;
-  const set = getCompetenceSet(flow.specialtyCode, flow.pmCode);
+  const set = getCompetenceSet(flow.specialtyCode, flow.pmCode, flow.admissionYear, flow.practiceName, flow.kind);
   const nums: number[] = [];
   for (const c of set.pk) {
     const v = student.pkGrades[c.code];

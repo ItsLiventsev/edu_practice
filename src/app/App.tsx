@@ -12,6 +12,7 @@ import {
 import { buildTabyelWorkbook } from '../core/xlsx/tabyel';
 import { createStudent, normalizeProject } from '../core/defaults';
 import { builtinCompetenceSets, getCompetenceSet, normalizeCompetenceSets, setCustomCompetenceSets } from '../core/competencies';
+import { mergeProgramCatalogs, normalizePrograms, setCustomPrograms } from '../core/programs';
 import { parseRoster } from '../core/roster';
 import { findSimilarFios } from '../core/similar';
 import { readXlsxRows, rowsToRosterText } from '../core/xlsx/reader';
@@ -51,7 +52,7 @@ import { AdaptPage } from './adapt';
 import { applyOrgHeader } from './org';
 import { Field, FlowEditor, GRADE_OPTIONS, SectionCard, StudentEditor } from './editors';
 import { APP_VERSION, ChangelogContent, HelpContent, PrivacyContent, TermsContent } from './info';
-import { CompetencesContent, SummaryContent, TemplateSaveContent, TemplatesBox } from './extra';
+import { CompetencesContent, ProgramsContent, SummaryContent, TemplateSaveContent, TemplatesBox } from './extra';
 import { AssignmentPreview, AttestationPreview, CharacteristicPreview, DiaryPreview, TabyelPreview } from './Previews';
 import { DOC_TITLES } from '../core/docx';
 
@@ -101,6 +102,7 @@ type ModalState =
   | { kind: 'external-change' }
   | { kind: 'template-save' }
   | { kind: 'competences' }
+  | { kind: 'programs' }
   | { kind: 'summary' }
   | { kind: 'changelog' }
   | { kind: 'storage-error' }
@@ -146,8 +148,9 @@ export function App() {
   const [histTick, setHistTick] = useState(0);
   const [snapshots, setSnapshots] = useState<{ at: number }[]>([]);
 
-  // пользовательский справочник компетенций доступен генераторам синхронно
+  // пользовательские справочники компетенций и программ доступны генераторам синхронно
   setCustomCompetenceSets(library.competenceSets || []);
+  setCustomPrograms(library.programs || []);
 
   const theme = library.ui.theme;
 
@@ -810,6 +813,14 @@ export function App() {
           await handleImportFiles([f]);
         } else if (raw && (Array.isArray(raw.templates) || (raw.id && raw.name))) {
           await handleImportTemplates([f]);
+        } else if (
+          (Array.isArray(raw) && raw.some((x: any) => x && Array.isArray(x.years))) ||
+          (raw && typeof raw === 'object' && Array.isArray(raw.programs))
+        ) {
+          const programs = normalizePrograms(raw);
+          if (!programs.length) throw new Error('пустой справочник программ');
+          setLibrary((prev) => ({ ...prev, programs: mergeProgramCatalogs(prev.programs || [], programs) }));
+          showToast(`Справочник программ обновлён: специальностей — ${programs.length}`);
         } else if (Array.isArray(raw) && raw.some((x: any) => x && (x.specialtyCode || x.pk || x.ok))) {
           const sets = normalizeCompetenceSets(raw);
           if (!sets.length) throw new Error('пустой справочник');
@@ -893,7 +904,7 @@ export function App() {
     updateActive((f) => ({
       ...f,
       students: f.students.map((st) => {
-        const set = getCompetenceSet(f.flow.specialtyCode, f.flow.pmCode);
+        const set = getCompetenceSet(f.flow.specialtyCode, f.flow.pmCode, f.flow.admissionYear, f.flow.practiceName, f.flow.kind);
         const pkGrades = { ...st.pkGrades };
         const okGrades = { ...st.okGrades };
         for (const c of set.pk) pkGrades[c.code] = grade;
@@ -1277,6 +1288,7 @@ export function App() {
           snapshots={snapshots}
           onRestoreSnapshot={restoreSnapshot}
           onCompetences={() => setModal({ kind: 'competences' })}
+          onPrograms={() => setModal({ kind: 'programs' })}
           onChangelog={() => setModal({ kind: 'changelog' })}
           onLibraryCheck={() => setModal({ kind: 'library-check' })}
           onAudit={() => setModal({ kind: 'audit' })}
@@ -1459,6 +1471,16 @@ export function App() {
           <CompetencesContent
             sets={library.competenceSets || []}
             onSave={(sets) => { setLibrary((prev) => ({ ...prev, competenceSets: sets })); setModal(null); showToast('Справочник компетенций сохранён'); }}
+            onClose={() => setModal(null)}
+          />
+        </Modal>
+      ) : null}
+
+      {modal?.kind === 'programs' ? (
+        <Modal title="Программы по годам набора (JSON)" onClose={() => setModal(null)} wide>
+          <ProgramsContent
+            programs={library.programs || []}
+            onSave={(programs) => { setLibrary((prev) => ({ ...prev, programs })); setModal(null); showToast('Справочник программ сохранён'); }}
             onClose={() => setModal(null)}
           />
         </Modal>
@@ -1863,7 +1885,7 @@ function PackagePanel(props: {
   const { file, student, busy } = props;
   const flow = file.flow;
   const isTeacher = file.role === 'teacher';
-  const set = getCompetenceSet(flow.specialtyCode, flow.pmCode);
+  const set = getCompetenceSet(flow.specialtyCode, flow.pmCode, flow.admissionYear, flow.practiceName, flow.kind);
   const allItems = [...set.pk, ...set.ok];
   let graded = 0;
   for (const c of set.pk) if (typeof student.pkGrades[c.code] === 'number') graded++;
@@ -2466,6 +2488,7 @@ function SettingsModal(props: {
   snapshots: { at: number }[];
   onRestoreSnapshot: (i: number) => void;
   onCompetences: () => void;
+  onPrograms: () => void;
   onChangelog: () => void;
   onLibraryCheck: () => void;
   onAudit: () => void;
@@ -2510,6 +2533,15 @@ function SettingsModal(props: {
             <button class="btn btn--soft btn--sm" type="button" onClick={props.onImport}>
               <Icon name="upload" size={15} /> Импорт
             </button>
+          </div>
+        </div>
+        <div class="settings-row">
+          <div>
+            <b>Программы по годам набора</b>
+            <small>ПМ, практики и наборы ОК/ПК/ДПК (ДПК в одном списке с ПК) по годам поступления (JSON). Для 09.02.06 «Сетевое и системное администрирование» заданы 2024 и 2025 годы.</small>
+          </div>
+          <div class="settings-actions">
+            <button class="btn btn--soft btn--sm" type="button" onClick={props.onPrograms}>Редактировать JSON</button>
           </div>
         </div>
         <div class="settings-row">

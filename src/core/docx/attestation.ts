@@ -20,7 +20,7 @@ function gradeValue(map: Record<string, number | null>, code: string): number | 
 }
 
 export function averageGrade(student: DocContext['student'], ctx: DocContext): number | null {
-  const set = getCompetenceSet(ctx.flow.specialtyCode, ctx.flow.pmCode);
+  const set = getCompetenceSet(ctx.flow.specialtyCode, ctx.flow.pmCode, ctx.flow.admissionYear, ctx.flow.practiceName, ctx.flow.kind);
   const nums: number[] = [];
   for (const c of set.pk) {
     const v = gradeValue(student.pkGrades, c.code);
@@ -43,7 +43,7 @@ export function formatAverage(avg: number | null): string {
 export function buildAttestationDocument(ctx: DocContext) {
   const { flow, student } = ctx;
   const orgLine = [student.organization.name, student.organization.address].filter(Boolean).join(', ');
-  const set = getCompetenceSet(flow.specialtyCode, flow.pmCode);
+  const set = getCompetenceSet(flow.specialtyCode, flow.pmCode, flow.admissionYear, flow.practiceName, flow.kind);
   const cols = [7700, 2060];
 
   const makeTable = (
@@ -104,7 +104,7 @@ export function buildAttestationDocument(ctx: DocContext) {
     P([tr(`в организации: ${orgLine || '________________________________'}`, { size: 24 })], { before: 60, keepNext: true }),
     caption('(наименование Предприятия, юридический адрес)'),
     P([tr('')], { before: 80 }),
-    makeTable('Оцениваемые профессиональные компетенции', set.pk, student.pkGrades),
+    makeTable('Оцениваемые профессиональные компетенции (ПК и ДПК)', set.pk, student.pkGrades),
     P([tr('')], { before: 120 }),
     makeTable('Оцениваемые общие компетенции', set.ok, student.okGrades, true),
     signatureLine('Руководитель практики от ГБПОУ КАИТ № 20', flow.collegeSupervisor, 24, 240),

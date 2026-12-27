@@ -100,6 +100,7 @@ export function createFlow(role: 'student' | 'teacher' = 'student'): Flow {
     kind: 'производственная',
     specialtyCode: '09.02.06',
     specialtyName: 'Сетевое и системное администрирование',
+    admissionYear: 2025,
     pmCode: 'ПМ.01',
     pmName: 'Настройка сетевой инфраструктуры',
     group: '',
@@ -211,6 +212,11 @@ export function normalizeProject(raw: any): ProjectState {
     kind,
     specialtyCode: str(f.specialtyCode, baseFlow.specialtyCode),
     specialtyName: str(f.specialtyName, baseFlow.specialtyName),
+    admissionYear: (() => {
+      const y = Number(f.admissionYear);
+      return Number.isInteger(y) && y >= 1990 && y <= 2100 ? y : baseFlow.admissionYear;
+    })(),
+    practiceName: str(f.practiceName),
     pmCode: str(f.pmCode, baseFlow.pmCode),
     pmName: str(f.pmName, baseFlow.pmName),
     group: str(f.group),
