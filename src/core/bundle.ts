@@ -13,3 +13,4 @@ export * from './package';
 export * from './grades';
 export * from './similar';
 export * from './xlsx/reader';
+export * from './aiPrompts';

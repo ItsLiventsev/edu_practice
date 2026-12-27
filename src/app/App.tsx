@@ -44,6 +44,7 @@ import {
 import { Icon, type IconName } from './icons';
 import { RolePicker } from './RolePicker';
 import { Sidebar } from './Sidebar';
+import { RobotsPage } from './robots';
 import { Field, FlowEditor, GRADE_OPTIONS, SectionCard, StudentEditor } from './editors';
 import { APP_VERSION, ChangelogContent, HelpContent, PrivacyContent, TermsContent } from './info';
 import { CompetencesContent, SummaryContent, TemplateSaveContent, TemplatesBox } from './extra';
@@ -108,6 +109,7 @@ interface ToastState {
 export function App() {
   const [library, setLibrary] = useState<Library>(() => loadLibrary());
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [view, setView] = useState<'work' | 'robots'>('work');
   const [toast, setToast] = useState<ToastState | null>(null);
   const [modal, setModal] = useState<ModalState>(null);
   const [status, setStatus] = useState<'saved' | 'saving' | 'error'>('saved');
@@ -298,6 +300,7 @@ export function App() {
   };
 
   const openFile = (id: string) => {
+    setView('work');
     setActiveId(id);
     setLibrary((prev) => ({ ...touchRecent(prev, id), lastFileId: id }));
     setMobileNav(false);
@@ -307,7 +310,18 @@ export function App() {
     });
   };
 
+  const openRobots = () => {
+    setModal(null);
+    setView('robots');
+    setMobileNav(false);
+    setTopMenu(false);
+    window.requestAnimationFrame(() => {
+      document.getElementById('scroller')?.scrollTo({ top: 0 });
+    });
+  };
+
   const goHome = () => {
+    setView('work');
     setActiveId(null);
     setMobileNav(false);
     setTopMenu(false);
@@ -321,6 +335,7 @@ export function App() {
       lastFileId: f.flow.id,
       ui: { ...prev.ui, recent: [{ id: f.flow.id, at: Date.now() }, ...prev.ui.recent].slice(0, 8) },
     }));
+    setView('work');
     setActiveId(f.flow.id);
     setMobileNav(false);
     showToast(role === 'student' ? 'Создан файл студента' : 'Создан поток группы');
@@ -334,6 +349,7 @@ export function App() {
       lastFileId: f.flow.id,
       ui: { ...prev.ui, recent: [{ id: f.flow.id, at: Date.now() }, ...prev.ui.recent].slice(0, 8) },
     }));
+    setView('work');
     setActiveId(f.flow.id);
     showToast('Демо-поток добавлен и открыт');
   };
@@ -427,6 +443,7 @@ export function App() {
         ui: { ...library.ui, recent: [{ id: rawIncoming[0].flow.id, at: Date.now() }] },
       };
       setLibrary(next);
+      setView('work');
       setActiveId(rawIncoming[0].flow.id);
       setMobileNav(false);
       showToast(`Библиотека заменена: файлов — ${rawIncoming.length}`);
@@ -449,6 +466,7 @@ export function App() {
       next = touchRecent(next, imported[0].flow.id);
       return next;
     });
+    setView('work');
     setActiveId(imported[0].flow.id);
     showToast(imported.length === 1 ? `Файл «${imported[0].flow.title}» открыт` : `Импортировано файлов: ${imported.length}`);
   };
@@ -866,6 +884,7 @@ export function App() {
       onBackToRoles={goHome}
       onOpenSettings={() => setModal({ kind: 'settings' })}
       onOpenHelp={() => setModal({ kind: 'help' })}
+      onOpenRobots={openRobots}
       onDeleteAll={askDeleteAll}
     />
   );
@@ -895,7 +914,9 @@ export function App() {
             <nav class="crumbs" aria-label="Путь">
               <button class="crumb" type="button" onClick={goHome}>Файлы</button>
               <span class="sep" aria-hidden="true">/</span>
-              {activeFile ? (
+              {view === 'robots' ? (
+                <span class="crumb crumb--current">Роботы</span>
+              ) : activeFile ? (
                 <span class="crumb crumb--current" title={activeFile.flow.title}>{activeFile.flow.title || 'Без названия'}</span>
               ) : (
                 <span class="crumb crumb--current">Выбор роли</span>
@@ -982,7 +1003,15 @@ export function App() {
         </header>
 
         <main class="scroller" id="scroller">
-          {activeFile && activeStudent ? (
+          {view === 'robots' ? (
+            <RobotsPage
+              activeFile={activeFile}
+              onBack={() => setView('work')}
+              onImportProject={() => fileInputRef.current?.click()}
+              onImportTemplates={() => tplInputRef.current?.click()}
+              onToast={showToast}
+            />
+          ) : activeFile && activeStudent ? (
             <FilePage
               file={activeFile}
               student={activeStudent}
@@ -1018,11 +1047,12 @@ export function App() {
               onPrivacy={() => setModal({ kind: 'privacy' })}
               onTerms={() => setModal({ kind: 'terms' })}
               onHelp={() => setModal({ kind: 'help' })}
+              onOpenRobots={openRobots}
             />
           )}
         </main>
 
-        {activeFile && activeStudent ? (
+        {view !== 'robots' && activeFile && activeStudent ? (
           <div class="mobile-actions" role="group" aria-label="Быстрые действия">
             <button class="btn btn--accent" type="button" onClick={downloadPackage} disabled={!!busy}>
               <Icon name="download" size={17} />
@@ -1161,6 +1191,7 @@ export function App() {
             onTerms={() => setModal({ kind: 'terms' })}
           />
           <div class="modal-actions">
+            <button class="btn btn--soft" type="button" onClick={openRobots}>Роботы и ИИ</button>
             <button class="btn btn--accent" type="button" onClick={() => setModal(null)}>Понятно</button>
           </div>
         </Modal>

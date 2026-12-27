@@ -10,6 +10,7 @@ export function RolePicker(props: {
   onPrivacy: () => void;
   onTerms: () => void;
   onHelp: () => void;
+  onOpenRobots: () => void;
 }) {
   return (
     <div class="landing">
@@ -75,10 +76,16 @@ export function RolePicker(props: {
           ) : (
             <p class="small muted">Данные остаются только в вашем браузере: никуда не отправляются.</p>
           )}
-          <button class="btn btn--link" type="button" onClick={props.onDemo}>
-            Посмотреть на демо-потоке
-            <Icon name="arrow-right" size={16} />
-          </button>
+          <div class="landing-foot-actions">
+            <button class="btn btn--link" type="button" onClick={props.onOpenRobots}>
+              Роботы и ИИ
+              <Icon name="sparkle" size={16} />
+            </button>
+            <button class="btn btn--link" type="button" onClick={props.onDemo}>
+              Посмотреть на демо-потоке
+              <Icon name="arrow-right" size={16} />
+            </button>
+          </div>
         </div>
       </div>
     </div>

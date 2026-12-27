@@ -605,3 +605,47 @@ table.tabyel-table { min-width: 1280px; table-layout: fixed; }
   .summary-sheet .sum-status--warn { color: #8a5a00 !important; }
   .summary-sheet .sum-status--err { color: #b33 !important; }
 }
+
+/* ── страница «Роботы» ─────────────────────────────────────────────────── */
+.landing-foot-actions { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: flex-end; }
+.ai-page { padding: 26px 0 60px; }
+.ai-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
+.ai-title { font-family: var(--display); font-size: clamp(1.9rem, 1.3rem + 2vw, 2.7rem); line-height: 1.1; letter-spacing: -.02em; margin: 2px 0 8px; }
+.ai-lede { color: var(--muted); max-width: 760px; font-size: 15px; line-height: 1.55; }
+.ai-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 16px 0; }
+.ai-step { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); padding: 12px 14px; font-size: 13px; line-height: 1.45; color: var(--ink-2); }
+.ai-step b { display: block; font-family: var(--display); font-size: .82rem; letter-spacing: .01em; margin-bottom: 5px; color: var(--ink); }
+.ai-scenarios { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+.ai-scenario { text-align: left; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); padding: 12px 14px; display: grid; gap: 5px; transition: border-color .15s, box-shadow .15s; }
+.ai-scenario:hover { border-color: var(--control-line); }
+.ai-scenario.is-on { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.ai-scenario b { font-family: var(--display); font-size: .98rem; }
+.ai-scenario small { color: var(--muted); font-size: 12.5px; line-height: 1.42; }
+.ai-builder { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); gap: 14px; align-items: start; margin-bottom: 14px; }
+.ai-card { border: 1px solid var(--line); border-radius: 18px; background: var(--surface); padding: 16px; margin-bottom: 14px; }
+.ai-builder .ai-card { margin-bottom: 0; }
+.ai-card h2 { font-family: var(--display); font-size: 1.05rem; line-height: 1.25; margin-bottom: 10px; }
+.ai-card--warn { border-color: color-mix(in srgb, var(--ochre) 45%, var(--line)); background: color-mix(in srgb, var(--ochre-soft) 40%, var(--surface)); }
+.ai-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: start; }
+.ai-form-grid .span-2 { grid-column: 1 / -1; }
+.ai-note { color: var(--muted); font-size: 12.5px; line-height: 1.5; margin: 8px 0 0; }
+.ai-prompt-box { width: 100%; margin-top: 8px; font-family: var(--mono); font-size: 12px; line-height: 1.5; min-height: 320px; resize: vertical; }
+.ai-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center; }
+.ai-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
+.ai-tab { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 6px 12px; font-size: 12.5px; color: var(--ink-2); }
+.ai-tab.is-on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.ai-code { margin: 8px 0 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--sunk); font-family: var(--mono); font-size: 11.5px; line-height: 1.5; overflow: auto; max-height: 360px; white-space: pre; }
+.ai-checklist { display: grid; gap: 8px; font-size: 13.5px; line-height: 1.5; color: var(--ink-2); }
+.ai-checklist li { display: flex; gap: 8px; align-items: flex-start; }
+.ai-checklist .icn { flex: none; margin-top: 2px; color: var(--muted); }
+@media (max-width: 900px) {
+  .ai-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ai-builder { grid-template-columns: 1fr; }
+  .ai-scenarios { grid-template-columns: 1fr; }
+}
+@media (max-width: 560px) {
+  .ai-steps { grid-template-columns: 1fr; }
+  .ai-form-grid { grid-template-columns: 1fr; }
+  .ai-form-grid .span-2 { grid-column: auto; }
+  .landing-foot-actions { justify-content: flex-start; }
+}

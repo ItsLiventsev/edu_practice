@@ -23,6 +23,7 @@ export interface SidebarProps {
   onBackToRoles: () => void;
   onOpenSettings: () => void;
   onOpenHelp: () => void;
+  onOpenRobots: () => void;
   onDeleteAll: () => void;
 }
 
@@ -336,6 +337,10 @@ export function Sidebar(props: SidebarProps) {
               <span class="sb-txt">Удалить всё</span>
             </button>
           ) : null}
+          <button class="side-btn" type="button" onClick={props.onOpenRobots} title="Роботы и ИИ: промпты для шаблона и проекта">
+            <span class="si"><Icon name="sparkle" size={16} /></span>
+            <span class="sb-txt">Роботы и ИИ</span>
+          </button>
           <button class="side-btn" type="button" onClick={props.onOpenHelp} title="Помощь, FAQ и документы">
             <span class="si"><Icon name="help" size={16} /></span>
             <span class="sb-txt">Помощь и FAQ</span>

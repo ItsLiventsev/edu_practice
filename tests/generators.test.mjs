@@ -480,3 +480,74 @@ test('Импорт табеля из XLSX: разбор листов и восс
   // в чужом файле без шапки табеля разбор возвращает null
   assert.equal(core.parseTabyelRows([['Просто', 'таблица']]), null);
 });
+
+test('Промпты для ИИ и примеры JSON (страница «Роботы»)', () => {
+  const ctx = core.defaultAiContext({
+    group: 'СА292',
+    specialtyCode: '09.02.06',
+    pmCode: 'ПМ.01',
+    periodFrom: '2026-12-01',
+    periodTo: '2026-12-28',
+    studentCount: 4,
+    fioList: ['Иванов Иван Иванович', 'Петрова Анна Сергеевна'],
+    pkCodes: ['ПК 1.1', 'ПК 1.2'],
+    okCodes: ['ОК 01'],
+    extra: 'Сделать упор на диагностику сети',
+    onlyFictional: true,
+  });
+
+  const tPrompt = core.buildAiPrompt('template', ctx);
+  assert.ok(tPrompt.includes('СА292'));
+  assert.ok(tPrompt.includes('"templates"'));
+  assert.ok(tPrompt.includes('2026-12-01'));
+  assert.ok(tPrompt.includes('Сделать упор на диагностику сети'));
+  assert.ok(tPrompt.includes('только один валидный JSON'));
+
+  const sPrompt = core.buildAiPrompt('student', ctx);
+  assert.ok(sPrompt.includes('Иванов Иван Иванович'));
+  assert.ok(sPrompt.includes('ПК 1.1'));
+  assert.ok(sPrompt.includes('ОК 01'));
+  assert.ok(sPrompt.includes('"students"'));
+  assert.ok(sPrompt.includes('"diary"'));
+
+  const gPrompt = core.buildAiPrompt('group', ctx);
+  assert.ok(gPrompt.includes('на 4 студентов'));
+  assert.ok(gPrompt.includes('Петрова Анна Сергеевна'));
+  assert.ok(gPrompt.includes('"files"'));
+  assert.ok(gPrompt.includes('"pkGrades"'));
+
+  // пример шаблона
+  const tpl = core.exampleTemplateFile(ctx);
+  assert.equal(tpl.templates.length, 1);
+  assert.ok(tpl.templates[0].topic);
+  assert.ok(tpl.templates[0].schedule.length >= 3);
+  assert.equal(tpl.templates[0].organization.name, ctx.organization.name);
+  for (const item of tpl.templates[0].schedule) {
+    assert.ok(item.start >= '2026-12-01' && item.end <= '2026-12-28' && item.start <= item.end);
+  }
+
+  // пример проекта студента проходит нормализацию и валидацию без ошибок
+  const student = core.exampleStudentProject(ctx);
+  const normStudent = core.normalizeProject(JSON.parse(JSON.stringify(student)));
+  assert.equal(normStudent.role, 'student');
+  assert.equal(normStudent.students.length, 1);
+  assert.equal(normStudent.students[0].fio, 'Иванов Иван Иванович');
+  assert.equal(normStudent.students[0].pkGrades['ПК 1.1'], 5);
+  assert.equal(normStudent.students[0].okGrades['ОК 01'], 4);
+  const issues = [...core.validateFlow(normStudent.flow), ...core.validateStudent(normStudent.flow, normStudent.students[0])];
+  assert.equal(issues.filter((i) => i.level === 'error').length, 0, JSON.stringify(issues));
+
+  // пример потока: один файл-поток, несколько студентов
+  const group = core.exampleGroupBackup(ctx);
+  assert.equal(group.files.length, 1);
+  const normGroup = core.normalizeProject(JSON.parse(JSON.stringify(group.files[0])));
+  assert.equal(normGroup.role, 'teacher');
+  assert.equal(normGroup.students.length, 3);
+  assert.equal(normGroup.students[1].fio, 'Петрова Анна Сергеевна');
+  assert.ok(normGroup.students.every((st) => st.fio && st.topic && st.diary.length));
+
+  assert.deepEqual(core.parseFioList(' Иванов Иван Иванович\n\nПетрова Анна Сергеевна '), [
+    'Иванов Иван Иванович',
+    'Петрова Анна Сергеевна',
+  ]);
+});
