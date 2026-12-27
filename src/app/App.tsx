@@ -1,0 +1,1263 @@
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import type { ComponentChildren } from 'preact';
+import type { DocKind, ProjectState, Role, StudentRecord } from '../core/types';
+import {
+  buildFlowPackage,
+  buildSingleDocFile,
+  buildSinglePackage,
+  buildTabyelFile,
+  projectJson,
+  STUDENT_DOC_FILES,
+} from '../core/package';
+import { buildTabyelWorkbook } from '../core/xlsx/tabyel';
+import { createStudent, normalizeProject } from '../core/defaults';
+import { getCompetenceSet } from '../core/competencies';
+import { parseRoster } from '../core/roster';
+import {
+  applyTemplateToAll,
+  demoFile,
+  duplicateFile,
+  fileMeta,
+  fileSearchText,
+  fileKindLabel,
+  loadLibrary,
+  mergeRoster,
+  newFile,
+  persistLibrary,
+  plural,
+  roleLabel,
+  summarizeFile,
+  touchRecent,
+  updateStudentIn,
+  type Library,
+  type LibraryUI,
+} from './library';
+import { Icon, type IconName } from './icons';
+import { RolePicker } from './RolePicker';
+import { Sidebar } from './Sidebar';
+import { Field, FlowEditor, SectionCard, StudentEditor } from './editors';
+
+function downloadBytes(fileName: string, data: Uint8Array, mime: string) {
+  const parts: BlobPart[] = [data as unknown as BlobPart];
+  const blob = new Blob(parts, { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+function safeName(s: string): string {
+  return (s || 'файл').replace(/[\\/:*?"<>|]/g, ' ').trim().replace(/\s+/g, '_') || 'файл';
+}
+
+function readFileText(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result || ''));
+    r.onerror = () => reject(r.error || new Error('Не удалось прочитать файл'));
+    r.readAsText(file, 'utf-8');
+  });
+}
+
+type ModalState =
+  | { kind: 'rename'; fileId: string }
+  | { kind: 'delete-file'; fileId: string }
+  | { kind: 'confirm'; title: string; text: string; actionLabel: string; run: () => void }
+  | { kind: 'roster-import' }
+  | { kind: 'delete-student'; studentId: string }
+  | { kind: 'search' }
+  | { kind: 'settings' }
+  | null;
+
+interface ToastState {
+  text: string;
+  kind?: 'error';
+  key: number;
+}
+
+export function App() {
+  const [library, setLibrary] = useState<Library>(() => loadLibrary());
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [toast, setToast] = useState<ToastState | null>(null);
+  const [modal, setModal] = useState<ModalState>(null);
+  const [status, setStatus] = useState<'saved' | 'saving' | 'error'>('saved');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [mobileNav, setMobileNav] = useState(false);
+  const [topMenu, setTopMenu] = useState(false);
+  const [rosterQuery, setRosterQuery] = useState('');
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const toastTimer = useRef<number | null>(null);
+  const topMenuRef = useRef<HTMLDivElement>(null);
+  const initialLibraryRef = useRef<Library>(library);
+
+  const theme = library.ui.theme;
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem('formulyar.theme', theme);
+  }, [theme]);
+
+  // автосохранение библиотеки (первое состояние — только что загруженное, его не перезаписываем)
+  useEffect(() => {
+    if (library === initialLibraryRef.current) return;
+    setStatus('saving');
+    const t = window.setTimeout(() => {
+      const ok = persistLibrary(library);
+      setStatus(ok ? 'saved' : 'error');
+    }, 240);
+    return () => window.clearTimeout(t);
+  }, [library]);
+
+  const showToast = (text: string, kind?: 'error') => {
+    setToast({ text, kind, key: Date.now() });
+    if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), kind === 'error' ? 5200 : 3000);
+  };
+
+  const activeFile: ProjectState | null = activeId
+    ? library.files.find((f) => f.flow.id === activeId) || null
+    : null;
+  const activeStudent: StudentRecord | null = activeFile
+    ? activeFile.students.find((s) => s.id === activeFile.activeStudentId) || activeFile.students[0] || null
+    : null;
+
+  const mutateFile = (id: string, updater: (f: ProjectState) => ProjectState) => {
+    setLibrary((prev) => ({
+      ...prev,
+      files: prev.files.map((f) => (f.flow.id === id ? { ...updater(f), updatedAt: Date.now(), savedAt: Date.now() } : f)),
+    }));
+  };
+
+  const updateActive = (updater: (f: ProjectState) => ProjectState) => {
+    if (!activeId) return;
+    mutateFile(activeId, updater);
+  };
+
+  const openFile = (id: string) => {
+    setActiveId(id);
+    setLibrary((prev) => ({ ...touchRecent(prev, id), lastFileId: id }));
+    setMobileNav(false);
+    setRosterQuery('');
+    window.requestAnimationFrame(() => {
+      document.getElementById('scroller')?.scrollTo({ top: 0 });
+    });
+  };
+
+  const goHome = () => {
+    setActiveId(null);
+    setMobileNav(false);
+    setTopMenu(false);
+  };
+
+  const handleCreate = (role: Role) => {
+    const f = newFile(role);
+    setLibrary((prev) => ({
+      ...prev,
+      files: [...prev.files, f],
+      lastFileId: f.flow.id,
+      ui: { ...prev.ui, recent: [{ id: f.flow.id, at: Date.now() }, ...prev.ui.recent].slice(0, 8) },
+    }));
+    setActiveId(f.flow.id);
+    setMobileNav(false);
+    showToast(role === 'student' ? 'Создан файл студента' : 'Создан поток группы');
+  };
+
+  const handleDemo = () => {
+    const f = demoFile();
+    setLibrary((prev) => ({
+      ...prev,
+      files: [...prev.files, f],
+      lastFileId: f.flow.id,
+      ui: { ...prev.ui, recent: [{ id: f.flow.id, at: Date.now() }, ...prev.ui.recent].slice(0, 8) },
+    }));
+    setActiveId(f.flow.id);
+    showToast('Демо-поток добавлен и открыт');
+  };
+
+  const toggleTheme = () => {
+    setLibrary((prev) => ({ ...prev, ui: { ...prev.ui, theme: prev.ui.theme === 'dark' ? 'light' : 'dark' } }));
+  };
+
+  const handlePin = (id: string) => {
+    setLibrary((prev) => ({
+      ...prev,
+      files: prev.files.map((f) => (f.flow.id === id ? { ...f, pinned: !f.pinned, updatedAt: Date.now() } : f)),
+    }));
+    const f = library.files.find((x) => x.flow.id === id);
+    if (f) showToast(f.pinned ? 'Файл откреплён' : 'Файл закреплён');
+  };
+
+  const handleDuplicate = (id: string) => {
+    const src = library.files.find((f) => f.flow.id === id);
+    if (!src) return;
+    const copy = duplicateFile(src);
+    setLibrary((prev) => ({ ...prev, files: [...prev.files, copy] }));
+    showToast('Создана копия файла');
+  };
+
+  const handleExportFile = (id: string) => {
+    const src = library.files.find((f) => f.flow.id === id);
+    if (!src) return;
+    downloadBytes(`${safeName(src.flow.title)}.json`, projectJson(src), 'application/json');
+    showToast('Файл проекта сохранён');
+  };
+
+  const confirmDeleteFile = () => {
+    if (!modal || modal.kind !== 'delete-file') return;
+    const id = modal.fileId;
+    setLibrary((prev) => ({
+      ...prev,
+      files: prev.files.filter((f) => f.flow.id !== id),
+      lastFileId: prev.lastFileId === id ? null : prev.lastFileId,
+      ui: { ...prev.ui, recent: prev.ui.recent.filter((r) => r.id !== id) },
+    }));
+    if (activeId === id) setActiveId(null);
+    setModal(null);
+    showToast('Файл удалён');
+  };
+
+  const handleImportFiles = async (files: FileList | File[]) => {
+    const list = Array.from(files);
+    const imported: ProjectState[] = [];
+    for (const file of list) {
+      try {
+        const raw = JSON.parse(await readFileText(file));
+        let items: any[] = [];
+        if (raw && Array.isArray(raw.files)) items = raw.files;
+        else items = [raw];
+        for (const item of items) {
+          let p: ProjectState;
+          try {
+            p = normalizeProject(item);
+          } catch {
+            continue;
+          }
+          if (library.files.some((f) => f.flow.id === p.flow.id) || imported.some((f) => f.flow.id === p.flow.id)) {
+            const cp = duplicateFile(p);
+            cp.flow.title = p.flow.title;
+            cp.flow.kind = p.flow.kind;
+            imported.push(cp);
+          } else {
+            imported.push(p);
+          }
+        }
+      } catch {
+        showToast(`Не удалось прочитать ${file.name}: это не файл проекта formulyar`, 'error');
+      }
+    }
+    if (!imported.length) {
+      showToast('Подходящих файлов проекта не найдено', 'error');
+      return;
+    }
+    setLibrary((prev) => {
+      let next: Library = { ...prev, files: [...prev.files, ...imported], lastFileId: imported[0].flow.id };
+      next = touchRecent(next, imported[0].flow.id);
+      return next;
+    });
+    setActiveId(imported[0].flow.id);
+    showToast(imported.length === 1 ? `Файл «${imported[0].flow.title}» открыт` : `Импортировано файлов: ${imported.length}`);
+  };
+
+  const toggleSection = (key: keyof LibraryUI['sections']) => {
+    setLibrary((prev) => ({
+      ...prev,
+      ui: { ...prev.ui, sections: { ...prev.ui.sections, [key]: !prev.ui.sections[key] } },
+    }));
+  };
+
+  const handleSidebarToggle = () => {
+    if (typeof window !== 'undefined' && window.matchMedia('(max-width: 920px)').matches) {
+      setMobileNav((v) => !v);
+      return;
+    }
+    setLibrary((prev) => ({ ...prev, ui: { ...prev.ui, sidebarCollapsed: !prev.ui.sidebarCollapsed } }));
+  };
+
+  const setActiveStudent = (studentId: string) => {
+    if (!activeId) return;
+    setLibrary((prev) => ({
+      ...prev,
+      files: prev.files.map((f) => (f.flow.id === activeId ? { ...f, activeStudentId: studentId } : f)),
+    }));
+  };
+
+  // глобальные клавиши
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && !e.shiftKey && (e.key.toLowerCase() === 'p' || e.key.toLowerCase() === 'k')) {
+        e.preventDefault();
+        setModal({ kind: 'search' });
+      } else if (mod && e.key === '\\') {
+        e.preventDefault();
+        handleSidebarToggle();
+      } else if (mod && e.shiftKey && e.key.toLowerCase() === 'l') {
+        e.preventDefault();
+        toggleTheme();
+      } else if (e.key === 'Escape') {
+        setModal((m) => (m ? null : m));
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  useEffect(() => {
+    if (!topMenu) return;
+    const close = (e: Event) => {
+      if (topMenuRef.current && !topMenuRef.current.contains(e.target as Node)) setTopMenu(false);
+    };
+    window.addEventListener('mousedown', close);
+    window.addEventListener('keydown', close as any);
+    return () => {
+      window.removeEventListener('mousedown', close);
+      window.removeEventListener('keydown', close as any);
+    };
+  }, [topMenu]);
+
+  const runDownload = async (key: string, fn: () => Promise<{ fileName: string; data: Uint8Array }> | { fileName: string; data: Uint8Array }, mime: string, doneText?: string) => {
+    if (busy) return;
+    setBusy(key);
+    try {
+      const res = await fn();
+      downloadBytes(res.fileName, res.data, mime);
+      showToast(doneText || `Файл «${res.fileName}» готов`);
+    } catch (e) {
+      showToast((e as Error)?.message || 'Не удалось собрать файл', 'error');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const downloadPackage = () => {
+    if (!activeFile || !activeStudent) return;
+    if (activeFile.role === 'teacher') {
+      runDownload('package', () => buildFlowPackage(activeFile), 'application/zip', 'Пакет группы собран и скачан');
+    } else {
+      runDownload('package', () => buildSinglePackage(activeFile, activeStudent.id), 'application/zip', 'Пакет документов собран и скачан');
+    }
+  };
+
+  const downloadDoc = (kind: DocKind) => {
+    if (!activeFile || !activeStudent) return;
+    runDownload(`doc-${kind}`, async () => buildSingleDocFile(activeFile.flow, activeStudent, activeFile.role, kind), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+  };
+
+  const downloadTabyel = () => {
+    if (!activeFile || !activeStudent) return;
+    if (activeFile.role === 'teacher') {
+      runDownload('tabyel', () => {
+        const res = buildTabyelFile(activeFile);
+        return { fileName: res.fileName, data: res.data };
+      }, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Табель потока скачан');
+    } else {
+      runDownload('tabyel', () => {
+        const res = buildTabyelWorkbook(activeFile.flow, [activeStudent]);
+        return { fileName: '05_Табель_практики.xlsx', data: res.data };
+      }, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Табель скачан');
+    }
+  };
+
+  const downloadProjectJson = () => {
+    if (!activeFile) return;
+    downloadBytes(`${safeName(activeFile.flow.title)}.json`, projectJson(activeFile), 'application/json');
+    showToast('Файл проекта сохранён');
+  };
+
+  const downloadBackup = () => {
+    const payload = { app: 'formulyar', version: 1, exportedAt: new Date().toISOString(), files: library.files };
+    const bytes = new TextEncoder().encode(JSON.stringify(payload, null, 2));
+    downloadBytes('formulyar-backup.json', bytes, 'application/json');
+    showToast('Резервная копия всех файлов скачана');
+  };
+
+  const onTheme = () => {
+    setLibrary((prev) => ({ ...prev, ui: { ...prev.ui, theme: prev.ui.theme === 'dark' ? 'light' : 'dark' } }));
+  };
+
+  const sidebar = (
+    <Sidebar
+      lib={library}
+      activeId={activeId}
+      activeFile={activeFile}
+      onOpen={openFile}
+      onNewFile={handleCreate}
+      onRename={(id) => setModal({ kind: 'rename', fileId: id })}
+      onDuplicate={handleDuplicate}
+      onDelete={(id) => setModal({ kind: 'delete-file', fileId: id })}
+      onPin={handlePin}
+      onExportFile={handleExportFile}
+      onImportFiles={() => fileInputRef.current?.click()}
+      onOpenLibrary={() => setModal({ kind: 'search' })}
+      onToggleSection={toggleSection}
+      onToggleCollapsed={handleSidebarToggle}
+      onToggleTheme={toggleTheme}
+      onBackToRoles={goHome}
+      onOpenSettings={() => setModal({ kind: 'settings' })}
+    />
+  );
+
+  const collapsed = library.ui.sidebarCollapsed;
+
+  return (
+    <div class={`app-shell${collapsed ? ' side-hidden' : ''}${mobileNav ? ' nav-open' : ''}`}>
+      {sidebar}
+      {mobileNav ? <div class="nav-backdrop" onClick={() => setMobileNav(false)} /> : null}
+
+      <div class="app-main">
+        <header class="topbar">
+          <div class="top-left">
+            <button class="tb-btn topbar-menu-btn" type="button" onClick={handleSidebarToggle} aria-label="Открыть меню" title="Меню (Ctrl+\\)">
+              <Icon name="panel" size={18} />
+            </button>
+            <a
+              class="brand topbar-brand"
+              href="#"
+              onClick={(e) => { e.preventDefault(); goHome(); }}
+              aria-label="formulyar — к выбору роли"
+            >
+              <span class="its" aria-hidden="true">its</span>
+              <span>formulyar</span>
+            </a>
+            <nav class="crumbs" aria-label="Путь">
+              <button class="crumb" type="button" onClick={goHome}>Файлы</button>
+              <span class="sep" aria-hidden="true">/</span>
+              {activeFile ? (
+                <span class="crumb crumb--current" title={activeFile.flow.title}>{activeFile.flow.title || 'Без названия'}</span>
+              ) : (
+                <span class="crumb crumb--current">Выбор роли</span>
+              )}
+            </nav>
+          </div>
+
+          <div class="top-right">
+            {activeFile ? (
+              <div class="role-switch" role="group" aria-label="Роль">
+                <button
+                  type="button"
+                  aria-pressed={activeFile.role === 'student'}
+                  onClick={() => updateActive((f) => ({ ...f, role: 'student' }))}
+                  title="Режим студента"
+                >
+                  <Icon name="cap" size={14} />
+                  Студент
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={activeFile.role === 'teacher'}
+                  onClick={() => updateActive((f) => ({ ...f, role: 'teacher' }))}
+                  title="Режим преподавателя"
+                >
+                  <Icon name="users" size={14} />
+                  Преподаватель
+                </button>
+              </div>
+            ) : null}
+
+            <span class={`status status--${status}`} title="Все изменения сохраняются в этом браузере">
+              <span class="dot" aria-hidden="true" />
+              <span>{status === 'saving' ? 'Сохранение…' : status === 'error' ? 'Не сохранено' : 'Сохранено'}</span>
+            </span>
+
+            <button class="tb-btn" type="button" onClick={() => setModal({ kind: 'search' })} aria-label="Поиск" title="Поиск (Ctrl+P)">
+              <Icon name="search" size={18} />
+            </button>
+            <button class="tb-btn" type="button" onClick={toggleTheme} aria-label="Сменить тему" title="Тема (Ctrl+Shift+L)">
+              <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={18} />
+            </button>
+
+            {activeFile ? (
+              <div class="menu-wrap" ref={topMenuRef}>
+                <button
+                  class="tb-btn"
+                  type="button"
+                  aria-label="Действия с файлом"
+                  aria-haspopup="menu"
+                  aria-expanded={topMenu}
+                  onClick={() => setTopMenu((v) => !v)}
+                  title="Действия с файлом"
+                >
+                  <Icon name="more" size={18} />
+                </button>
+                {topMenu ? (
+                  <div class="menu ctx-menu top-menu" role="menu">
+                    <div class="menu-top">{fileKindLabel(activeFile)} · {fileMeta(activeFile)}</div>
+                    <button type="button" role="menuitem" onClick={() => { setTopMenu(false); setModal({ kind: 'rename', fileId: activeFile.flow.id }); }}>
+                      <Icon name="edit" size={16} /> Переименовать
+                    </button>
+                    <button type="button" role="menuitem" onClick={() => { setTopMenu(false); handlePin(activeFile.flow.id); }}>
+                      <Icon name={activeFile.pinned ? 'pin-off' : 'pin'} size={16} /> {activeFile.pinned ? 'Открепить' : 'Закрепить'}
+                    </button>
+                    <button type="button" role="menuitem" onClick={() => { setTopMenu(false); handleDuplicate(activeFile.flow.id); }}>
+                      <Icon name="copy" size={16} /> Создать копию
+                    </button>
+                    <button type="button" role="menuitem" onClick={() => { setTopMenu(false); downloadProjectJson(); }}>
+                      <Icon name="download" size={16} /> Скачать проект (.json)
+                    </button>
+                    <hr />
+                    <button type="button" role="menuitem" class="danger" onClick={() => { setTopMenu(false); setModal({ kind: 'delete-file', fileId: activeFile.flow.id }); }}>
+                      <Icon name="trash" size={16} /> Удалить файл
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        </header>
+
+        <main class="scroller" id="scroller">
+          {activeFile && activeStudent ? (
+            <FilePage
+              file={activeFile}
+              student={activeStudent}
+              busy={busy}
+              rosterQuery={rosterQuery}
+              setRosterQuery={setRosterQuery}
+              updateActive={updateActive}
+              setActiveStudent={setActiveStudent}
+              onDownloadPackage={downloadPackage}
+              onDownloadDoc={downloadDoc}
+              onDownloadTabyel={downloadTabyel}
+              onDownloadJson={downloadProjectJson}
+              onImportRoster={() => setModal({ kind: 'roster-import' })}
+              onDeleteStudent={(id) => setModal({ kind: 'delete-student', studentId: id })}
+              onConfirm={(title, text, actionLabel, run) => setModal({ kind: 'confirm', title, text, actionLabel, run })}
+              onToast={showToast}
+              onRename={() => setModal({ kind: 'rename', fileId: activeFile.flow.id })}
+            />
+          ) : (
+            <RolePicker onPick={handleCreate} hasFiles={library.files.length > 0} onDemo={handleDemo} />
+          )}
+        </main>
+      </div>
+
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".json,application/json"
+        multiple
+        style={{ display: 'none' }}
+        onChange={(e) => {
+          const files = (e.currentTarget as HTMLInputElement).files;
+          if (files && files.length) handleImportFiles(files);
+          (e.currentTarget as HTMLInputElement).value = '';
+        }}
+      />
+
+      {modal?.kind === 'rename' ? (
+        <RenameModal
+          file={library.files.find((f) => f.flow.id === modal.fileId)!}
+          onClose={() => setModal(null)}
+          onSave={(title) => {
+            const id = modal.fileId;
+            mutateFile(id, (f) => ({ ...f, flow: { ...f.flow, title, updatedAt: Date.now() } }));
+            setModal(null);
+            showToast('Файл переименован');
+          }}
+        />
+      ) : null}
+
+      {modal?.kind === 'delete-file' ? (
+        <ConfirmModal
+          title="Удалить файл?"
+          text={`Файл «${library.files.find((f) => f.flow.id === modal.fileId)?.flow.title || 'Без названия'}» будет удалён из библиотеки. Документы, которые вы уже скачали, останутся на компьютере.`}
+          actionLabel="Удалить файл"
+          onCancel={() => setModal(null)}
+          onConfirm={confirmDeleteFile}
+        />
+      ) : null}
+
+      {modal?.kind === 'delete-student' ? (
+        <ConfirmModal
+          title="Удалить студента из потока?"
+          text="Все введённые данные этого студента (задание, дневник, оценки, характеристика) будут удалены из файла."
+          actionLabel="Удалить студента"
+          onCancel={() => setModal(null)}
+          onConfirm={() => {
+            const sid = modal.studentId;
+            updateActive((f) => {
+              const rest = f.students.filter((s) => s.id !== sid);
+              const students = rest.length ? rest : [createStudent(f.flow)];
+              return { ...f, students, activeStudentId: f.activeStudentId === sid ? students[0].id : f.activeStudentId };
+            });
+            setModal(null);
+            showToast('Студент удалён из потока');
+          }}
+        />
+      ) : null}
+
+      {modal?.kind === 'confirm' ? (
+        <ConfirmModal
+          title={modal.title}
+          text={modal.text}
+          actionLabel={modal.actionLabel}
+          onCancel={() => setModal(null)}
+          onConfirm={() => { const run = modal.run; setModal(null); run(); }}
+        />
+      ) : null}
+
+      {modal?.kind === 'roster-import' && activeFile ? (
+        <RosterImportModal
+          onClose={() => setModal(null)}
+          onImport={(text) => {
+            const res = mergeRoster(activeFile, text);
+            if (res.added === 0) {
+              showToast('Новые студенты не найдены: проверьте формат строк', 'error');
+              return;
+            }
+            updateActive(() => res.file);
+            setModal(null);
+            setRosterQuery('');
+            showToast(`Добавлено студентов: ${res.added}`);
+            window.setTimeout(() => document.getElementById('student-editor')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
+          }}
+        />
+      ) : null}
+
+      {modal?.kind === 'search' ? (
+        <SearchModal lib={library} onOpen={openFile} onClose={() => setModal(null)} />
+      ) : null}
+
+      {modal?.kind === 'settings' ? (
+        <SettingsModal
+          library={library}
+          onClose={() => setModal(null)}
+          onTheme={onTheme}
+          onBackup={downloadBackup}
+          onImport={() => { setModal(null); fileInputRef.current?.click(); }}
+        />
+      ) : null}
+
+      {toast ? (
+        <div class={`toast${toast.kind === 'error' ? ' toast--error' : ''}`} key={toast.key} role="status" aria-live="polite">
+          {toast.text}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+// ── страница файла ──────────────────────────────────────────────────────────
+
+function FilePage(props: {
+  file: ProjectState;
+  student: StudentRecord;
+  busy: string | null;
+  rosterQuery: string;
+  setRosterQuery: (v: string) => void;
+  updateActive: (updater: (f: ProjectState) => ProjectState) => void;
+  setActiveStudent: (id: string) => void;
+  onDownloadPackage: () => void;
+  onDownloadDoc: (kind: DocKind) => void;
+  onDownloadTabyel: () => void;
+  onDownloadJson: () => void;
+  onImportRoster: () => void;
+  onDeleteStudent: (id: string) => void;
+  onConfirm: (title: string, text: string, actionLabel: string, run: () => void) => void;
+  onToast: (text: string, kind?: 'error') => void;
+  onRename: () => void;
+}) {
+  const { file, student, updateActive, setActiveStudent, onToast } = props;
+  const flow = file.flow;
+  const isTeacher = file.role === 'teacher';
+  const [studentMenu, setStudentMenu] = useState(false);
+
+  const patchFlow = (patch: Partial<ProjectState['flow']>) => {
+    updateActive((f) => ({ ...f, flow: { ...f.flow, ...patch, updatedAt: Date.now() } }));
+  };
+  const patchStudent = (patch: Partial<StudentRecord> | ((s: StudentRecord) => Partial<StudentRecord>)) => {
+    updateActive((f) => {
+      const cur = f.students.find((s) => s.id === student.id) || student;
+      const resolved = typeof patch === 'function' ? patch(cur) : patch;
+      return updateStudentIn(f, student.id, resolved);
+    });
+  };
+  const patchOrgToAll = () => {
+    updateActive((f) => ({
+      ...f,
+      students: f.students.map((s) => ({ ...s, organization: { ...f.flow.organization }, updatedAt: Date.now() })),
+    }));
+  };
+  const addStudent = () => {
+    const st = createStudent(flow);
+    updateActive((f) => ({ ...f, students: [...f.students, st], activeStudentId: st.id }));
+    onToast('Студент добавлен');
+    window.setTimeout(() => document.getElementById('student-editor')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
+  };
+  const applyTemplateAll = () => {
+    props.onConfirm(
+      'Применить шаблон ко всем студентам?',
+      'Тема, краткое содержание, календарный план и особые показатели из шаблона потока заменят индивидуальные данные всех студентов. Дневник и оценки останутся.',
+      'Применить ко всем',
+      () => {
+        updateActive((f) => applyTemplateToAll(f));
+        onToast('Шаблон применён ко всем студентам');
+      },
+    );
+  };
+
+  const filteredStudents = useMemo(() => {
+    const q = props.rosterQuery.trim().toLowerCase();
+    if (!q) return file.students;
+    return file.students.filter((s) => `${s.fio} ${s.organization.name}`.toLowerCase().includes(q));
+  }, [file.students, props.rosterQuery]);
+
+  const idx = file.students.findIndex((s) => s.id === student.id);
+  const prevStudent = idx > 0 ? file.students[idx - 1] : null;
+  const nextStudent = idx >= 0 && idx < file.students.length - 1 ? file.students[idx + 1] : null;
+
+  const summary = summarizeFile(file);
+
+  return (
+    <div class="file-page" key={file.flow.id}>
+      <div class="page-inner">
+        <div class="page-head">
+          <div class={`page-icon page-icon--${file.role}`}>
+            <Icon name={isTeacher ? 'users' : 'doc'} size={26} />
+          </div>
+          <div class="page-title-wrap">
+            <input
+              class="page-title"
+              value={flow.title}
+              placeholder="Название файла"
+              aria-label="Название файла"
+              onInput={(e) => patchFlow({ title: (e.currentTarget as HTMLInputElement).value })}
+            />
+            <p class="page-meta">
+              {isTeacher ? 'Поток' : 'Документы студента'} · {flow.group || 'без группы'} · {roleLabel(file.role).toLowerCase()} ·{' '}
+              {isTeacher ? plural(file.students.length, 'студент', 'студента', 'студентов') : student.fio || 'ФИО не указано'}
+            </p>
+          </div>
+          <div class="page-head-actions">
+            <button class="btn btn--soft btn--sm" type="button" onClick={props.onRename}>
+              <Icon name="edit" size={15} /> Переименовать
+            </button>
+            <span class={`badge ${summary.errors ? 'badge--clay' : summary.warns ? 'badge--ochre' : 'badge--olive'}`}>
+              <i aria-hidden="true" />{summary.errors ? 'есть ошибки' : summary.warns ? 'есть заметки' : 'всё готово'}
+            </span>
+          </div>
+        </div>
+
+        <div class="layout">
+          <div class="main-col">
+            {isTeacher ? (
+              <>
+                <SectionCard no="01" title="Практика и поток" desc="Общие поля для всех студентов группы: вид практики, специальность, модуль, сроки и руководитель.">
+                  <FlowEditor flow={flow} onFlow={patchFlow} orgDefaults onApplyOrgToAll={patchOrgToAll} />
+                </SectionCard>
+
+                <SectionCard
+                  no="02"
+                  title="Студенты потока"
+                  desc="Добавляйте вручную, вставляйте список из Excel или CSV. Выберите студента, чтобы заполнить его документы."
+                  actions={
+                    <button class="btn btn--soft btn--sm" type="button" onClick={props.onImportRoster}>
+                      <Icon name="upload" size={15} /> Импортировать список
+                    </button>
+                  }
+                >
+                  <div class="roster-tools">
+                    <div class="roster-search">
+                      <Icon name="search" size={15} />
+                      <input
+                        type="search"
+                        value={props.rosterQuery}
+                        placeholder="Найти студента"
+                        aria-label="Найти студента"
+                        onInput={(e) => props.setRosterQuery((e.currentTarget as HTMLInputElement).value)}
+                      />
+                    </div>
+                    <button class="btn btn--accent btn--sm" type="button" onClick={addStudent}>
+                      <Icon name="plus" size={15} /> Добавить студента
+                    </button>
+                    <button class="btn btn--soft btn--sm" type="button" onClick={applyTemplateAll} title="Заменить задание у всех студентов шаблоном потока">
+                      <Icon name="refresh" size={15} /> Шаблон задания — всем
+                    </button>
+                    <span class="mini-note" style={{ marginLeft: 'auto' }}>
+                      {plural(file.students.length, 'студент', 'студента', 'студентов')}
+                    </span>
+                  </div>
+
+                  <div class="roster roster-scroll">
+                    {filteredStudents.length === 0 ? (
+                      <div class="roster-empty">
+                        {file.students.length === 0 ? 'Список пуст — добавьте первого студента.' : 'По запросу никого не найдено.'}
+                      </div>
+                    ) : (
+                      filteredStudents.map((st, i) => {
+                        const sum = summarizeFile({ ...file, role: 'student', students: [st], activeStudentId: st.id, flow: { ...flow } });
+                        const isActive = st.id === student.id;
+                        return (
+                          <div class={`roster-row${isActive ? ' is-active' : ''}`} key={st.id}>
+                            <button
+                              class="roster-main"
+                              type="button"
+                              onClick={() => setActiveStudent(st.id)}
+                              title="Открыть документы студента"
+                            >
+                              <span class="roster-num">{i + 1}</span>
+                              <span class="roster-copy">
+                                <span class="r-fio">{st.fio || 'ФИО не указано'}</span>
+                                <span class="r-meta">{st.organization.name || 'организация не указана'}</span>
+                              </span>
+                              <span class={`badge r-state ${sum.errors ? 'badge--clay' : sum.warns ? 'badge--ochre' : 'badge--olive'}`}>
+                                <i aria-hidden="true" />{sum.errors ? 'ошибка' : sum.warns ? 'заметка' : 'готово'}
+                              </span>
+                            </button>
+                            <button
+                              class="row-del roster-del"
+                              type="button"
+                              aria-label="Удалить студента"
+                              title="Удалить студента из потока"
+                              onClick={(e) => { e.stopPropagation(); props.onDeleteStudent(st.id); }}
+                            >
+                              <Icon name="trash" size={15} />
+                            </button>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </SectionCard>
+
+                <div class="student-bar" id="student-editor">
+                  <span class="student-bar-label">Обучающийся</span>
+                  <button class="icon-btn icon-btn--sm" type="button" disabled={!prevStudent} onClick={() => prevStudent && setActiveStudent(prevStudent.id)} aria-label="Предыдущий студент" title="Предыдущий студент">
+                    <Icon name="chevron-left" size={17} />
+                  </button>
+                  <div class="student-select-wrap">
+                    <button class="student-select" type="button" onClick={() => setStudentMenu((v) => !v)} aria-haspopup="listbox" aria-expanded={studentMenu}>
+                      <span>{student.fio || 'ФИО не указано'}</span>
+                      <Icon name="chevron-down" size={15} />
+                    </button>
+                    {studentMenu ? (
+                      <>
+                        <div class="student-menu-back" onClick={() => setStudentMenu(false)} />
+                        <div class="menu student-menu" role="listbox">
+                          <div class="menu-top">Студенты потока</div>
+                          {file.students.map((st) => (
+                            <button
+                              type="button"
+                              role="option"
+                              aria-selected={st.id === student.id}
+                              key={st.id}
+                              class={st.id === student.id ? 'is-on' : ''}
+                              onClick={() => { setActiveStudent(st.id); setStudentMenu(false); }}
+                            >
+                              <span class="mi"><Icon name="doc" size={15} /></span>
+                              <span><b>{st.fio || 'ФИО не указано'}</b><small>{st.organization.name || 'организация не указана'}</small></span>
+                            </button>
+                          ))}
+                        </div>
+                      </>
+                    ) : null}
+                  </div>
+                  <button class="icon-btn icon-btn--sm" type="button" disabled={!nextStudent} onClick={() => nextStudent && setActiveStudent(nextStudent.id)} aria-label="Следующий студент" title="Следующий студент">
+                    <Icon name="chevron-right" size={17} />
+                  </button>
+                  <span class="student-bar-count">{idx + 1} из {file.students.length}</span>
+                </div>
+
+                <StudentEditor flow={flow} student={student} role={file.role} onChange={patchStudent} offset={2} />
+              </>
+            ) : (
+              <>
+                <SectionCard no="01" title="Практика" desc="Вид практики, специальность, модуль и сроки — общие поля для всех документов.">
+                  <FlowEditor flow={flow} onFlow={patchFlow} />
+                </SectionCard>
+                <StudentEditor flow={flow} student={student} role={file.role} onChange={patchStudent} offset={1} />
+              </>
+            )}
+          </div>
+
+          <PackagePanel
+            file={file}
+            student={student}
+            busy={props.busy}
+            onDownloadPackage={props.onDownloadPackage}
+            onDownloadDoc={props.onDownloadDoc}
+            onDownloadTabyel={props.onDownloadTabyel}
+            onDownloadJson={props.onDownloadJson}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── правая панель: пакет документов ─────────────────────────────────────────
+
+function checkState(ok: boolean, warn = false): 'ok' | 'warn' | 'todo' {
+  return ok ? 'ok' : warn ? 'warn' : 'todo';
+}
+
+function PackagePanel(props: {
+  file: ProjectState;
+  student: StudentRecord;
+  busy: string | null;
+  onDownloadPackage: () => void;
+  onDownloadDoc: (kind: DocKind) => void;
+  onDownloadTabyel: () => void;
+  onDownloadJson: () => void;
+}) {
+  const { file, student, busy } = props;
+  const flow = file.flow;
+  const isTeacher = file.role === 'teacher';
+  const set = getCompetenceSet(flow.specialtyCode, flow.pmCode);
+  const allItems = [...set.pk, ...set.ok];
+  let graded = 0;
+  for (const c of set.pk) if (typeof student.pkGrades[c.code] === 'number') graded++;
+  for (const c of set.ok) if (typeof student.okGrades[c.code] === 'number') graded++;
+
+  const flowOk = !!flow.group.trim() && !!flow.periodFrom && !!flow.periodTo && flow.periodFrom <= flow.periodTo && !!flow.specialtyCode.trim() && flow.hours > 0;
+  const personOk = !!student.fio.trim() && !!student.organization.name.trim();
+  const planItems = student.schedule.filter((s) => s.work.trim());
+  const planOk = !!student.topic.trim() && !!student.summary.trim() && planItems.length > 0 && planItems.every((s) => s.start && s.end);
+  const planWarn = (!!student.topic.trim() || !!student.summary.trim() || planItems.length > 0) && !planOk;
+  const diaryOk = student.diary.some((d) => d.work.trim());
+  const gradesState = checkState(graded === allItems.length && allItems.length > 0, graded > 0);
+  const charOk = !!(student.characteristic.special.trim() || student.characteristic.grade.trim());
+
+  const items: { state: 'ok' | 'warn' | 'todo'; label: string; hint?: string }[] = [
+    { state: checkState(flowOk, !!(flow.group || flow.periodFrom || flow.specialtyCode)), label: 'Практика заполнена', hint: flowOk ? undefined : 'нужны группа, специальность, период и часы' },
+    { state: checkState(personOk, !!(student.fio || student.organization.name)), label: 'Обучающийся и организация', hint: personOk ? undefined : 'ФИО и название организации' },
+    { state: checkState(planOk, planWarn), label: 'Индивидуальное задание', hint: planOk ? undefined : 'тема, краткое содержание и даты плана' },
+    { state: checkState(diaryOk), label: 'Дневник практики', hint: diaryOk ? undefined : 'соберите из задания или добавьте строки' },
+    { state: gradesState, label: allItems.length ? `Оценки ПК и ОК (${graded} из ${allItems.length})` : 'Оценки ПК и ОК', hint: !allItems.length ? 'справочник для этой специальности/модуля пока не загружен' : gradesState === 'ok' ? undefined : 'можно заполнить позже' },
+    { state: checkState(charOk, !!student.characteristic.special.trim()), label: 'Характеристика', hint: charOk ? undefined : 'оценка и особые показатели' },
+  ];
+
+  let teachersReady = 0;
+  let teachersWarn = 0;
+  let teachersErr = 0;
+  if (isTeacher) {
+    for (const st of file.students) {
+      const s = summarizeFile({ ...file, role: 'student', students: [st], activeStudentId: st.id });
+      if (s.errors) teachersErr++;
+      else if (s.warns) teachersWarn++;
+      else teachersReady++;
+    }
+  }
+
+  return (
+    <aside class="side-col">
+      <div class="panel panel-pad package-panel">
+        <div class="package-head">
+          <p class="eyebrow">Пакет документов</p>
+          <h2 class="side-title">{isTeacher ? 'Поток и активный студент' : 'Готово к скачиванию'}</h2>
+          <p class="side-sub">
+            {isTeacher
+              ? 'Соберите весь пакет группы одним архивом или отдельные документы активного студента.'
+              : 'Документы собираются из введённых данных. Обновили данные — пересоберите пакет.'}
+          </p>
+        </div>
+
+        {isTeacher ? (
+          <div class="flow-stats">
+            <div class="flow-stat"><b>{file.students.length}</b><span>студентов</span></div>
+            <div class="flow-stat flow-stat--ok"><b>{teachersReady}</b><span>готово</span></div>
+            <div class="flow-stat flow-stat--warn"><b>{teachersWarn}</b><span>с заметками</span></div>
+            <div class="flow-stat flow-stat--err"><b>{teachersErr}</b><span>с ошибками</span></div>
+          </div>
+        ) : null}
+
+        <div class="checklist" aria-label="Готовность данных">
+          {items.map((it) => (
+            <div class={`check-item ${it.state === 'ok' ? 'is-ok' : it.state === 'warn' ? 'is-warn' : ''}`} key={it.label}>
+              <span class="dot" aria-hidden="true">{it.state === 'ok' ? <Icon name="check" size={11} /> : it.state === 'warn' ? '!' : ''}</span>
+              <span class="check-label">{it.label}{it.hint ? <small>{it.hint}</small> : null}</span>
+            </div>
+          ))}
+        </div>
+
+        <div class="side-actions">
+          <button class="btn btn--accent" type="button" onClick={props.onDownloadPackage} disabled={!!busy}>
+            <Icon name="download" size={17} />
+            {busy === 'package' ? 'Собираю пакет…' : isTeacher ? 'Скачать пакет группы (ZIP)' : 'Собрать и скачать пакет (ZIP)'}
+          </button>
+          <button class="btn btn--soft" type="button" onClick={props.onDownloadTabyel} disabled={!!busy}>
+            <Icon name="sheet" size={17} />
+            {busy === 'tabyel' ? 'Собираю табель…' : isTeacher ? 'Табель потока (XLSX)' : 'Табель практики (XLSX)'}
+          </button>
+        </div>
+
+        <div class="divider" />
+        <p class="side-docs-title">Отдельные документы {isTeacher ? 'активного студента' : ''}</p>
+        <div class="side-doc-list">
+          {STUDENT_DOC_FILES.map((def) => (
+            <button
+              class="doc-line"
+              type="button"
+              key={def.kind}
+              onClick={() => props.onDownloadDoc(def.kind)}
+              disabled={!!busy}
+              title={`Скачать: ${def.title}`}
+            >
+              <Icon name="doc" size={16} />
+              <span>{def.title}</span>
+              <span class="doc-ext">{busy === `doc-${def.kind}` ? '…' : 'DOCX'}</span>
+            </button>
+          ))}
+        </div>
+
+        <button class="btn btn--link package-json" type="button" onClick={props.onDownloadJson}>
+          <Icon name="download" size={15} /> Скачать проект (.json)
+        </button>
+        <p class="side-footnote">Повторная сборка заменяет скачанный файл новой версией из актуальных данных.</p>
+      </div>
+    </aside>
+  );
+}
+
+// ── модальные окна ──────────────────────────────────────────────────────────
+
+function Modal(props: { title: string; onClose: () => void; children: ComponentChildren; wide?: boolean }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        props.onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [props.onClose]);
+  return (
+    <div
+      class="modal-back"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) props.onClose();
+      }}
+    >
+      <div class={`modal${props.wide ? ' modal--wide' : ''}`} role="dialog" aria-modal="true" aria-label={props.title}>
+        <div class="modal-head">
+          <h3>{props.title}</h3>
+          <button class="icon-btn modal-x" type="button" aria-label="Закрыть" onClick={props.onClose}>
+            <Icon name="x" size={18} />
+          </button>
+        </div>
+        {props.children}
+      </div>
+    </div>
+  );
+}
+
+function RenameModal(props: { file: ProjectState; onSave: (title: string) => void; onClose: () => void }) {
+  const [value, setValue] = useState(props.file.flow.title || '');
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    ref.current?.focus();
+    ref.current?.select();
+  }, []);
+  const save = () => {
+    const v = value.trim() || 'Без названия';
+    props.onSave(v);
+  };
+  return (
+    <Modal title="Переименовать файл" onClose={props.onClose}>
+      <div class="modal-body">
+        <Field label="Название файла">
+          <input
+            ref={ref}
+            class="input"
+            value={value}
+            placeholder="Например: СА292 · производственная практика"
+            onInput={(e) => setValue((e.currentTarget as HTMLInputElement).value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') save();
+            }}
+          />
+        </Field>
+      </div>
+      <div class="modal-actions">
+        <button class="btn btn--ghost" type="button" onClick={props.onClose}>Отмена</button>
+        <button class="btn btn--accent" type="button" onClick={save}>Сохранить</button>
+      </div>
+    </Modal>
+  );
+}
+
+function ConfirmModal(props: { title: string; text: string; actionLabel: string; onConfirm: () => void; onCancel: () => void }) {
+  return (
+    <Modal title={props.title} onClose={props.onCancel}>
+      <p class="modal-text">{props.text}</p>
+      <div class="modal-actions">
+        <button class="btn btn--ghost" type="button" onClick={props.onCancel}>Отмена</button>
+        <button class="btn btn--danger" type="button" onClick={props.onConfirm}>{props.actionLabel}</button>
+      </div>
+    </Modal>
+  );
+}
+
+function RosterImportModal(props: { onImport: (text: string) => void; onClose: () => void }) {
+  const [value, setValue] = useState('');
+  const [error, setError] = useState('');
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    ref.current?.focus();
+  }, []);
+  const parsed = parseRoster(value);
+  const run = () => {
+    if (!parsed.length) {
+      setError('Не найдено ни одной строки с ФИО. Пример: Иванов Иван Иванович');
+      return;
+    }
+    props.onImport(value);
+  };
+  return (
+    <Modal title="Импортировать список студентов" onClose={props.onClose} wide>
+      <p class="modal-text">
+        Вставьте строки из Excel или CSV. Достаточно ФИО; в той же строке через <code>;</code> или табуляцию можно
+        указать организацию, адрес, руководителя от организации и должность. Нумерация («1.») и двоеточие в конце строки
+        отбрасываются.
+      </p>
+      <div class="import-format">
+        <span>Иванов Иван Иванович; ООО «Ромашка»; г. Москва, ул. Примерная, д. 1; Петров П. П.; практикант</span>
+      </div>
+      <textarea
+        ref={ref}
+        class="input import-area"
+        rows={10}
+        value={value}
+        placeholder={'Иванов Иван Иванович\nПетров Пётр Петрович:\nСидорова Анна Сергеевна; ООО «Ромашка»; г. Москва; Иванов И. И.'}
+        onInput={(e) => {
+          setValue((e.currentTarget as HTMLTextAreaElement).value);
+          setError('');
+        }}
+      />
+      {error ? <p class="field-error">{error}</p> : null}
+      <div class="import-meta">
+        <span>Найдено строк: <b>{parsed.length}</b></span>
+        <label class="btn btn--link import-file-btn">
+          <Icon name="upload" size={15} /> Выбрать CSV/TXT-файл
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".csv,.txt,.tsv,text/csv,text/plain"
+            style={{ display: 'none' }}
+            onChange={async (e) => {
+              const f = (e.currentTarget as HTMLInputElement).files?.[0];
+              if (!f) return;
+              try {
+                setValue(await readFileText(f));
+                setError('');
+              } catch {
+                setError('Не удалось прочитать файл');
+              }
+            }}
+          />
+        </label>
+      </div>
+      <div class="modal-actions">
+        <button class="btn btn--ghost" type="button" onClick={props.onClose}>Отмена</button>
+        <button class="btn btn--accent" type="button" onClick={run}>Добавить студентов</button>
+      </div>
+    </Modal>
+  );
+}
+
+function SearchModal(props: { lib: Library; onOpen: (id: string) => void; onClose: () => void }) {
+  const [q, setQ] = useState('');
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    ref.current?.focus();
+  }, []);
+  const results = useMemo(() => {
+    const qq = q.trim().toLowerCase();
+    return [...props.lib.files]
+      .filter((f) => !qq || fileSearchText(f).includes(qq))
+      .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || (b.updatedAt || 0) - (a.updatedAt || 0));
+  }, [q, props.lib.files]);
+  const go = (id: string) => {
+    props.onOpen(id);
+    props.onClose();
+  };
+  return (
+    <Modal title="Поиск по файлам" onClose={props.onClose} wide>
+      <div class="search-field">
+        <Icon name="search" size={18} />
+        <input
+          ref={ref}
+          value={q}
+          placeholder="Название, группа, ФИО, организация…"
+          aria-label="Поиск по файлам"
+          onInput={(e) => setQ((e.currentTarget as HTMLInputElement).value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && results[0]) go(results[0].flow.id);
+          }}
+        />
+      </div>
+      <div class="search-results">
+        {results.length === 0 ? (
+          <p class="search-empty">Ничего не найдено. Попробуйте фамилию, группу или название файла.</p>
+        ) : (
+          results.slice(0, 14).map((f) => {
+            const st = summarizeFile(f);
+            return (
+              <button type="button" class="search-row" key={f.flow.id} onClick={() => go(f.flow.id)}>
+                <span class={`ti ti--${f.role}`}><Icon name={f.role === 'teacher' ? 'users' : 'doc'} size={16} /></span>
+                <span class="search-copy">
+                  <b>{f.flow.title || 'Без названия'}</b>
+                  <small>{fileMeta(f)} · {fileKindLabel(f)}</small>
+                </span>
+                {st.errors > 0 ? <span class="dot-err" /> : null}
+                {f.pinned ? <Icon name="pin" size={14} /> : null}
+                <Icon name="arrow-right" size={15} />
+              </button>
+            );
+          })
+        )}
+      </div>
+      <div class="search-foot">
+        <span><kbd>Enter</kbd> открыть первый результат</span>
+        <span><kbd>Esc</kbd> закрыть</span>
+      </div>
+    </Modal>
+  );
+}
+
+function SettingsModal(props: { library: Library; onClose: () => void; onTheme: () => void; onBackup: () => void; onImport: () => void }) {
+  return (
+    <Modal title="Настройки" onClose={props.onClose}>
+      <div class="settings-list">
+        <div class="settings-row">
+          <div>
+            <b>Тема</b>
+            <small>Сейчас: {props.library.ui.theme === 'dark' ? 'тёмная' : 'светлая'}. Переключается и кнопкой в шапке.</small>
+          </div>
+          <button class="btn btn--soft btn--sm" type="button" onClick={props.onTheme}>
+            <Icon name={props.library.ui.theme === 'dark' ? 'sun' : 'moon'} size={15} /> Сменить
+          </button>
+        </div>
+        <div class="settings-row">
+          <div>
+            <b>Файлы и резервная копия</b>
+            <small>В библиотеке {plural(props.library.files.length, 'файл', 'файла', 'файлов')}. Всё хранится в этом браузере — сделайте копию, чтобы перенести на другой компьютер.</small>
+          </div>
+          <div class="settings-actions">
+            <button class="btn btn--soft btn--sm" type="button" onClick={props.onBackup}>
+              <Icon name="download" size={15} /> Скачать копию
+            </button>
+            <button class="btn btn--soft btn--sm" type="button" onClick={props.onImport}>
+              <Icon name="upload" size={15} /> Импорт
+            </button>
+          </div>
+        </div>
+        <div class="settings-row settings-row--plain">
+          <small>
+            formulyar — один HTML-файл, работает офлайн. Документы собираются в DOCX и XLSX на вашем устройстве;
+            данные никуда не отправляются. Приложение вдохновлено offidia (MIT).
+          </small>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn btn--accent" type="button" onClick={props.onClose}>Готово</button>
+      </div>
+    </Modal>
+  );
+}

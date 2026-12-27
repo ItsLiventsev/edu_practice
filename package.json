@@ -1,0 +1,23 @@
+{
+  "name": "formulyar",
+  "version": "0.1.0",
+  "private": true,
+  "description": "formulyar — документы практики в одном HTML: студенту и преподавателю",
+  "type": "module",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "build:core": "node tools/build.mjs --core-only",
+    "test": "node tools/build.mjs --core-only && node --test tests/*.test.mjs",
+    "cli": "node tools/build.mjs --core-only && node tools/cli.mjs",
+    "serve": "node tools/serve.mjs"
+  },
+  "dependencies": {
+    "docx": "^9.21.0",
+    "fflate": "^0.8.4",
+    "preact": "^11.3.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2"
+  }
+}
