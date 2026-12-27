@@ -464,9 +464,11 @@ function CharacteristicEditor(props: { flow: Flow; value: Characteristic; onChan
         <Field label="Пропущено дней">
           <input class="input" type="number" min={0} value={value.missedDays} onInput={(e) => onChange({ missedDays: Math.max(0, Number(text(e)) || 0) })} />
         </Field>
-        <Field label="Из них без уважительной причины">
+        <Field label="Без уважительной причины" hint="Из числа пропущенных дней.">
           <input class="input" type="number" min={0} value={value.missedDisrespect} onInput={(e) => onChange({ missedDisrespect: Math.max(0, Number(text(e)) || 0) })} />
         </Field>
+      </div>
+      <div class="grid-2">
         <Field label="Программа практики">
           <select class="input" value={value.programDone ? 'done' : 'not'} onChange={(e) => onChange({ programDone: text(e) === 'done' })}>
             <option value="done">выполнил(а) полностью</option>
@@ -494,7 +496,7 @@ function CharacteristicEditor(props: { flow: Flow; value: Characteristic; onChan
             <option value="has">имеет</option>
           </select>
         </Field>
-        <Field label="Поощрения, высказывания" class="span-2" hint="Оставьте пустым, если поощрений нет.">
+        <Field label="Поощрения, высказывания" class="span-2">
           <input class="input" value={value.incentives} placeholder="например, благодарность за ответственное отношение" onInput={(e) => onChange({ incentives: text(e) })} />
         </Field>
       </div>
@@ -576,8 +578,8 @@ export function FlowEditor(props: {
             <Field label="Руководитель от организации">
               <input class="input" value={org.supervisor} placeholder="Петров П. П." onInput={(e) => patchOrg({ supervisor: text(e) })} />
             </Field>
-            <Field label="Должность" hint="Например: практикант, техник">
-              <input class="input" value={org.position} placeholder="практикант" onInput={(e) => patchOrg({ position: text(e) })} />
+            <Field label="Должность">
+              <input class="input" value={org.position} placeholder="практикант, техник" onInput={(e) => patchOrg({ position: text(e) })} />
             </Field>
           </div>
           {props.onApplyOrgToAll ? (
@@ -633,8 +635,8 @@ export function StudentEditor(props: {
           <Field label="Руководитель от организации" error={fieldErr('orgSupervisor')}>
             <input class="input" value={org.supervisor} placeholder="Петров П. П." onInput={(e) => patchOrg({ supervisor: text(e) })} />
           </Field>
-          <Field label="Должность" hint="Например: практикант, техник">
-            <input class="input" value={org.position} placeholder="практикант" onInput={(e) => patchOrg({ position: text(e) })} />
+          <Field label="Должность">
+            <input class="input" value={org.position} placeholder="практикант, техник" onInput={(e) => patchOrg({ position: text(e) })} />
           </Field>
         </div>
       </SectionCard>
