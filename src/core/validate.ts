@@ -1,4 +1,4 @@
-﻿import { compareIso, parseIso } from './dates';
+﻿import { compareIso, parseIso, todayIso } from './dates';
 import { fioFileStem } from './fio';
 import { attendanceInfo } from './xlsx/tabyel';
 import type { Flow, StudentRecord } from './types';
@@ -99,6 +99,28 @@ export function studentStatus(flow: Flow, st: StudentRecord): 'ok' | 'warn' | 'e
   if (issues.some((i) => i.level === 'error')) return 'error';
   if (issues.some((i) => i.level === 'warn')) return 'warn';
   return 'ok';
+}
+
+function isoToDay(iso: string): number | null {
+  const p = parseIso(iso);
+  if (!p) return null;
+  return Math.round(Date.UTC(p.y, p.m - 1, p.d) / 86400000);
+}
+
+export interface DeadlineInfo {
+  /** Дней до конца практики (0 — сегодня, отрицательное — просрочено). null, если дата не задана. */
+  daysLeft: number | null;
+  /** Срок (дата окончания практики) уже прошёл. */
+  overdue: boolean;
+}
+
+/** Состояние срока сдачи по дате окончания практики (periodTo). */
+export function deadlineInfo(flow: Flow, today: string = todayIso()): DeadlineInfo {
+  const a = isoToDay(today);
+  const b = isoToDay(flow.periodTo);
+  if (a == null || b == null) return { daysLeft: null, overdue: false };
+  const daysLeft = b - a;
+  return { daysLeft, overdue: daysLeft < 0 };
 }
 
 export function safeFolderName(s: string): string {

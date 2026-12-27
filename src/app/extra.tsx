@@ -2,12 +2,25 @@ import { useRef, useState } from 'preact/hooks';
 import type { CompetenceSetDef, PracticeTemplateDef, ProjectState } from '../core/types';
 import { builtinCompetenceSets, getCompetenceSet, normalizeCompetenceSets } from '../core/competencies';
 import { studentAverage } from '../core/grades';
-import { studentStatus } from '../core/validate';
+import { deadlineInfo, studentStatus } from '../core/validate';
+import { generateSummaryDocx } from '../core/docx';
 import { Icon } from './icons';
 import { Field, GRADE_OPTIONS } from './editors';
 
 function downloadText(name: string, text: string, mime: string) {
   const blob = new Blob([text], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+function downloadBytes(name: string, data: Uint8Array, mime: string) {
+  const blob = new Blob([data as unknown as BlobPart], { type: mime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -146,6 +159,8 @@ export function SummaryContent(props: {
   const { file } = props;
   const set = getCompetenceSet(file.flow.specialtyCode, file.flow.pmCode);
   const [bulk, setBulk] = useState(5);
+  const [docxBusy, setDocxBusy] = useState(false);
+  const deadline = deadlineInfo(file.flow);
   const rows = file.students.map((st) => {
     const status = studentStatus(file.flow, st);
     const hasAssignment = !!(st.topic.trim() && st.summary.trim() && st.schedule.some((x) => x.work.trim() && x.start && x.end));
@@ -156,6 +171,7 @@ export function SummaryContent(props: {
       return typeof v === 'number' && Number.isFinite(v);
     }).length;
     const avg = studentAverage(file.flow, st);
+    const overdue = deadline.daysLeft != null && deadline.daysLeft < 0 && status !== 'ok' ? -deadline.daysLeft : 0;
     return {
       st,
       status,
@@ -165,14 +181,38 @@ export function SummaryContent(props: {
       hasChar: !!(st.characteristic.special.trim() || st.characteristic.grade.trim()),
       avg,
       grade: st.characteristic.grade || '',
+      overdue,
     };
   });
+  const deadlineCell = (r: (typeof rows)[number]): string => {
+    if (deadline.daysLeft == null) return '—';
+    if (deadline.overdue) return r.status === 'ok' ? 'сдано' : `просрочено ${r.overdue} дн.`;
+    if (deadline.daysLeft === 0) return 'сегодня';
+    return `осталось ${deadline.daysLeft} дн.`;
+  };
+  const docx = async () => {
+    if (docxBusy) return;
+    setDocxBusy(true);
+    try {
+      const data = await generateSummaryDocx(file);
+      downloadBytes(
+        `svodka-${safeFileName(file.flow.group || file.flow.title)}.docx`,
+        data,
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      );
+      props.onToast('Сводка скачана в DOCX');
+    } catch {
+      props.onToast('Не удалось собрать DOCX сводки', 'error');
+    } finally {
+      setDocxBusy(false);
+    }
+  };
   const avgText = (avg: number | null) => (avg == null ? '—' : (Math.round(avg * 100) / 100).toFixed(2).replace('.', ',').replace(/,00$/, ''));
   const csv = () => {
-    const head = ['№', 'ФИО', 'Группа', 'Готовность', 'Задание', 'Дневник', 'Аттестация', 'Характеристика', 'Средний балл', 'Оценка в характеристике'];
+    const head = ['№', 'ФИО', 'Группа', 'Готовность', 'Срок', 'Задание', 'Дневник', 'Аттестация', 'Характеристика', 'Средний балл', 'Оценка в характеристике'];
     const lines = [head.join(';')];
     rows.forEach((r, i) => {
-      const cells = [i + 1, r.st.fio, file.flow.group, r.status === 'ok' ? 'готово' : r.status === 'warn' ? 'есть заметки' : 'есть ошибки', r.hasAssignment ? 'да' : 'нет', r.hasDiary ? 'да' : 'нет', r.hasAtt ? 'да' : 'нет', r.hasChar ? 'да' : 'нет', avgText(r.avg), r.grade];
+      const cells = [i + 1, r.st.fio, file.flow.group, r.status === 'ok' ? 'готово' : r.status === 'warn' ? 'есть заметки' : 'есть ошибки', deadlineCell(r), r.hasAssignment ? 'да' : 'нет', r.hasDiary ? 'да' : 'нет', r.hasAtt ? 'да' : 'нет', r.hasChar ? 'да' : 'нет', avgText(r.avg), r.grade];
       lines.push(cells.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';'));
     });
     downloadText(`svodka-${safeFileName(file.flow.group || file.flow.title)}.csv`, '\uFEFF' + lines.join('\r\n'), 'text/csv;charset=utf-8');
@@ -180,15 +220,28 @@ export function SummaryContent(props: {
   };
   const mark = (ok: boolean) => <span class={ok ? 'sum-ok' : 'sum-no'}>{ok ? '✓' : '—'}</span>;
   const statusTxt = (s: string) => (s === 'ok' ? 'готово' : s === 'warn' ? 'заметки' : 'ошибки');
+  const overdueCount = rows.filter((r) => r.overdue > 0).length;
   return (
     <>
       <div class="preview-bar">
         <span class="preview-note">Таблица «студент × документ × готовность × оценки». Проверьте данные перед печатью или выгрузкой.</span>
         <div class="preview-actions">
+          <button class="btn btn--soft btn--sm" type="button" onClick={docx} disabled={docxBusy}>
+            <Icon name="download" size={15} /> {docxBusy ? 'Собираю…' : 'DOCX'}
+          </button>
           <button class="btn btn--soft btn--sm" type="button" onClick={csv}><Icon name="download" size={15} /> CSV</button>
           <button class="btn btn--soft btn--sm" type="button" onClick={() => window.print()}><Icon name="printer" size={15} /> Печать</button>
         </div>
       </div>
+      {deadline.overdue ? (
+        <div class="summary-deadline">
+          <Icon name="alert" size={16} />
+          <span>
+            Срок практики истёк {deadline.daysLeft != null ? Math.abs(deadline.daysLeft) : 0} дн. назад.
+            {overdueCount > 0 ? ` Не сдали/не готовы: ${overdueCount} из ${rows.length}.` : ' Все студенты готовы.'}
+          </span>
+        </div>
+      ) : null}
       <div class="summary-bulk">
         <span class="bulk-label">Оценка ПК и ОК всем студентам</span>
         <select class="bulk-select" value={bulk} aria-label="Оценка всем студентам" onChange={(e) => setBulk(Number((e.currentTarget as HTMLSelectElement).value))}>
@@ -206,7 +259,7 @@ export function SummaryContent(props: {
             <table class="doc-table summary-table">
               <thead>
                 <tr>
-                  <th>№</th><th class="fio">ФИО</th><th>Готовность</th><th>Задание</th><th>Дневник</th>
+                  <th>№</th><th class="fio">ФИО</th><th>Готовность</th><th>Срок</th><th>Задание</th><th>Дневник</th>
                   <th>Аттестация</th><th>Характеристика</th><th>Средний балл</th><th>Оценка</th>
                 </tr>
               </thead>
@@ -216,6 +269,7 @@ export function SummaryContent(props: {
                     <td class="doc-center">{i + 1}</td>
                     <td>{r.st.fio || 'Без ФИО'}</td>
                     <td class="doc-center"><span class={`sum-status sum-status--${r.status === 'ok' ? 'ok' : r.status === 'warn' ? 'warn' : 'err'}`}>{statusTxt(r.status)}</span></td>
+                    <td class="doc-center"><span class={r.overdue > 0 ? 'sum-status sum-status--err' : undefined}>{deadlineCell(r)}</span></td>
                     <td class="doc-center">{mark(r.hasAssignment)}</td>
                     <td class="doc-center">{mark(r.hasDiary)}</td>
                     <td class="doc-center">{mark(r.hasAtt)}</td>

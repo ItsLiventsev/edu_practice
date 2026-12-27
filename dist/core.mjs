@@ -2407,6 +2407,18 @@ function studentStatus(flow, st) {
   if (issues.some((i3) => i3.level === "warn")) return "warn";
   return "ok";
 }
+function isoToDay(iso) {
+  const p = parseIso(iso);
+  if (!p) return null;
+  return Math.round(Date.UTC(p.y, p.m - 1, p.d) / 864e5);
+}
+function deadlineInfo(flow, today = todayIso()) {
+  const a = isoToDay(today);
+  const b = isoToDay(flow.periodTo);
+  if (a == null || b == null) return { daysLeft: null, overdue: false };
+  const daysLeft = b - a;
+  return { daysLeft, overdue: daysLeft < 0 };
+}
 function safeFolderName(s) {
   return (s || "").trim().replace(/[\\/:*?"<>|]/g, " ").replace(/\s+/g, "_").replace(/_+/g, "_").replace(/^_+|_+$/g, "") || "\u0411\u0435\u0437_\u043D\u0430\u0437\u0432\u0430\u043D\u0438\u044F";
 }
@@ -16746,6 +16758,145 @@ function buildDiaryDocument(ctx) {
   );
 }
 
+// src/core/grades.ts
+function studentAverage(flow, st) {
+  const set = getCompetenceSet(flow.specialtyCode, flow.pmCode);
+  const nums = [];
+  for (const c of set.pk) {
+    const v = st.pkGrades?.[c.code];
+    if (typeof v === "number" && Number.isFinite(v)) nums.push(v);
+  }
+  for (const c of set.ok) {
+    const v = st.okGrades?.[c.code];
+    if (typeof v === "number" && Number.isFinite(v)) nums.push(v);
+  }
+  return nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : null;
+}
+function gradeFromAverage(avg) {
+  if (avg >= 4.5) return { word: "\u043E\u0442\u043B\u0438\u0447\u043D\u043E", short: "5 (\u043E\u0442\u043B.)" };
+  if (avg >= 3.5) return { word: "\u0445\u043E\u0440\u043E\u0448\u043E", short: "4 (\u0445\u043E\u0440.)" };
+  if (avg >= 2.5) return { word: "\u0443\u0434\u043E\u0432\u043B\u0435\u0442\u0432\u043E\u0440\u0438\u0442\u0435\u043B\u044C\u043D\u043E", short: "3 (\u0443\u0434\u043E\u0432\u043B.)" };
+  return { word: "\u043D\u0435\u0443\u0434\u043E\u0432\u043B\u0435\u0442\u0432\u043E\u0440\u0438\u0442\u0435\u043B\u044C\u043D\u043E", short: "2 (\u043D\u0435\u0443\u0434.)" };
+}
+function gradeHint(flow, st) {
+  const avg = studentAverage(flow, st);
+  if (avg == null) return null;
+  const g = gradeFromAverage(avg);
+  return { avg, avgText: (Math.round(avg * 100) / 100).toFixed(2).replace(".", ",").replace(/,00$/, ""), ...g };
+}
+
+// src/core/docx/summary.ts
+function fmtAvg(avg) {
+  if (avg == null) return "\u2014";
+  return (Math.round(avg * 100) / 100).toFixed(2).replace(".", ",").replace(/,00$/, "");
+}
+function statusLabel(s) {
+  return s === "ok" ? "\u0433\u043E\u0442\u043E\u0432\u043E" : s === "warn" ? "\u0437\u0430\u043C\u0435\u0442\u043A\u0438" : "\u043E\u0448\u0438\u0431\u043A\u0438";
+}
+var HEAD = ["\u2116", "\u0424\u0418\u041E", "\u0413\u043E\u0442\u043E\u0432\u043D\u043E\u0441\u0442\u044C", "\u0417\u0430\u0434\u0430\u043D\u0438\u0435", "\u0414\u043D\u0435\u0432\u043D\u0438\u043A", "\u0410\u0442\u0442\u0435\u0441\u0442\u0430\u0446\u0438\u044F", "\u0425\u0430\u0440\u0430\u043A\u0442\u0435\u0440\u0438\u0441\u0442\u0438\u043A\u0430", "\u0421\u0440\u0435\u0434\u043D\u0438\u0439 \u0431\u0430\u043B\u043B", "\u041E\u0446\u0435\u043D\u043A\u0430"];
+var COLS = [420, 2920, 1120, 760, 760, 900, 1e3, 900, 980];
+function buildSummaryDocument(file) {
+  const { flow } = file;
+  const set = getCompetenceSet(flow.specialtyCode, flow.pmCode);
+  const allItems = [...set.pk, ...set.ok];
+  const rows = file.students.map((st, i3) => {
+    const status = studentStatus(flow, st);
+    const hasAssignment = !!(st.topic.trim() && st.summary.trim() && st.schedule.some((x3) => x3.work.trim() && x3.start && x3.end));
+    const hasDiary = st.diary.some((d) => d.work.trim());
+    const gradedCount = [...set.pk, ...set.ok].filter((c) => {
+      const map = set.pk.some((p) => p.code === c.code) ? st.pkGrades : st.okGrades;
+      const v = map?.[c.code];
+      return typeof v === "number" && Number.isFinite(v);
+    }).length;
+    const hasAtt = gradedCount > 0;
+    const hasChar = !!(st.characteristic.special.trim() || st.characteristic.grade.trim());
+    const avg = studentAverage(flow, st);
+    return { st, status, hasAssignment, hasDiary, hasAtt, hasChar, avg, grade: st.characteristic.grade || "\u2014", i: i3 };
+  });
+  const counts = { ok: 0, warn: 0, err: 0 };
+  for (const r of rows) {
+    if (r.status === "ok") counts.ok++;
+    else if (r.status === "warn") counts.warn++;
+    else counts.err++;
+  }
+  const cell = (width, text, o = {}) => tc(width, [P([tr(text, { size: 20, bold: o.bold })], { align: o.align || "center" })], { valign: "center" });
+  const tableRows = [
+    row(COLS.map((w, idx) => cell(w, HEAD[idx], { bold: true })), { header: true, height: 420 })
+  ];
+  if (rows.length === 0) {
+    tableRows.push(row([cell(9760, "\u0412 \u043F\u043E\u0442\u043E\u043A\u0435 \u043F\u043E\u043A\u0430 \u043D\u0435\u0442 \u043E\u0431\u0443\u0447\u0430\u044E\u0449\u0438\u0445\u0441\u044F", { align: "left" })], { height: 360 }));
+  }
+  for (const r of rows) {
+    tableRows.push(
+      row(
+        [
+          cell(COLS[0], String(r.i + 1)),
+          tc(COLS[1], [P([tr(r.st.fio || "\u0411\u0435\u0437 \u0424\u0418\u041E", { size: 20 })])], { valign: "center" }),
+          cell(COLS[2], statusLabel(r.status)),
+          cell(COLS[3], r.hasAssignment ? "\u0434\u0430" : "\u2014"),
+          cell(COLS[4], r.hasDiary ? "\u0434\u0430" : "\u2014"),
+          cell(COLS[5], r.hasAtt ? `\u0434\u0430 (${allItems.length ? `${graded(r.st, set)} \u0438\u0437 ${allItems.length}` : "\u043E\u0446\u0435\u043D\u043A\u0438"})` : "\u2014"),
+          cell(COLS[6], r.hasChar ? "\u0434\u0430" : "\u2014"),
+          cell(COLS[7], fmtAvg(r.avg)),
+          cell(COLS[8], r.grade)
+        ],
+        { height: 340 }
+      )
+    );
+  }
+  function graded(st, comp) {
+    let n = 0;
+    for (const c of comp.pk) if (typeof st.pkGrades?.[c.code] === "number" && Number.isFinite(st.pkGrades[c.code])) n++;
+    for (const c of comp.ok) if (typeof st.okGrades?.[c.code] === "number" && Number.isFinite(st.okGrades[c.code])) n++;
+    return n;
+  }
+  const children = [
+    ...collegeHeader(),
+    P([tr(`\u0421\u0412\u041E\u0414\u041A\u0410 \u041F\u041E \u041F\u041E\u0422\u041E\u041A\u0423 \u2014 ${flow.title || "\u0431\u0435\u0437 \u043D\u0430\u0437\u0432\u0430\u043D\u0438\u044F"}`, { size: 26, bold: true })], { align: "center", before: 160, after: 60 }),
+    P(
+      [
+        tr(
+          `\u0413\u0440\u0443\u043F\u043F\u0430 ${flow.group || "\u2014"} \xB7 ${flow.specialtyCode || "\u2014"} ${flow.specialtyName || ""} \xB7 ${flow.pmCode || "\u2014"} ${flow.pmName || ""}`.trim(),
+          { size: 22 }
+        )
+      ],
+      { align: "center", after: 40 }
+    ),
+    P(
+      [
+        tr(
+          [periodDot(flow.periodFrom, flow.periodTo), fmtRange(flow.periodFrom, flow.periodTo) && ` (${fmtRange(flow.periodFrom, flow.periodTo)})`, ` \xB7 \u0440\u0443\u043A\u043E\u0432\u043E\u0434\u0438\u0442\u0435\u043B\u044C \u043E\u0442 \u043A\u043E\u043B\u043B\u0435\u0434\u0436\u0430: ${flow.collegeSupervisor || "\u2014"}`].filter(Boolean).join("").trim(),
+          { size: 22 }
+        )
+      ],
+      { align: "center", after: 100 }
+    ),
+    P(
+      [
+        tr(
+          `\u0421\u0442\u0443\u0434\u0435\u043D\u0442\u043E\u0432: ${rows.length} \xB7 \u0433\u043E\u0442\u043E\u0432\u043E: ${counts.ok} \xB7 \u0441 \u0437\u0430\u043C\u0435\u0442\u043A\u0430\u043C\u0438: ${counts.warn} \xB7 \u0441 \u043E\u0448\u0438\u0431\u043A\u0430\u043C\u0438: ${counts.err}`,
+          { size: 22 }
+        )
+      ],
+      { before: 60, after: 80 }
+    ),
+    ...deadlineInfo(flow).overdue ? [
+      P(
+        [
+          tr(
+            `\u0421\u0440\u043E\u043A \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438 \u0438\u0441\u0442\u0451\u043A ${Math.abs(deadlineInfo(flow).daysLeft ?? 0)} \u0434\u043D. \u043D\u0430\u0437\u0430\u0434. \u041D\u0435 \u0433\u043E\u0442\u043E\u0432\u044B: ${rows.filter((r) => r.status !== "ok").length} \u0438\u0437 ${rows.length}.`,
+            { size: 22, bold: true }
+          )
+        ],
+        { align: "center", after: 80 }
+      )
+    ] : [],
+    table(COLS, tableRows),
+    P([tr(`\u0421\u0444\u043E\u0440\u043C\u0438\u0440\u043E\u0432\u0430\u043D\u043E: ${(/* @__PURE__ */ new Date()).toLocaleDateString("ru-RU")}`, { size: 20 })], { align: "right", before: 120 })
+  ];
+  return newDocument([{ children }], `\u0421\u0432\u043E\u0434\u043A\u0430 \u043F\u043E \u043F\u043E\u0442\u043E\u043A\u0443 \u2014 ${flow.title || ""}`);
+}
+
 // src/core/docx/index.ts
 var DOC_KINDS = ["assignment", "diary", "attestation", "characteristic"];
 var DOC_EXT = {
@@ -16777,6 +16928,9 @@ function buildDocumentByKind(kind, ctx) {
 async function generateDocx(kind, ctx) {
   const doc = buildDocumentByKind(kind, ctx);
   return packDocument(doc);
+}
+async function generateSummaryDocx(file) {
+  return packDocument(buildSummaryDocument(file));
 }
 
 // src/core/package.ts
@@ -16867,33 +17021,6 @@ function buildTabyelFile(state) {
 }
 function projectJson(state) {
   return strToU8(JSON.stringify({ ...state, savedAt: Date.now() }, null, 2));
-}
-
-// src/core/grades.ts
-function studentAverage(flow, st) {
-  const set = getCompetenceSet(flow.specialtyCode, flow.pmCode);
-  const nums = [];
-  for (const c of set.pk) {
-    const v = st.pkGrades?.[c.code];
-    if (typeof v === "number" && Number.isFinite(v)) nums.push(v);
-  }
-  for (const c of set.ok) {
-    const v = st.okGrades?.[c.code];
-    if (typeof v === "number" && Number.isFinite(v)) nums.push(v);
-  }
-  return nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : null;
-}
-function gradeFromAverage(avg) {
-  if (avg >= 4.5) return { word: "\u043E\u0442\u043B\u0438\u0447\u043D\u043E", short: "5 (\u043E\u0442\u043B.)" };
-  if (avg >= 3.5) return { word: "\u0445\u043E\u0440\u043E\u0448\u043E", short: "4 (\u0445\u043E\u0440.)" };
-  if (avg >= 2.5) return { word: "\u0443\u0434\u043E\u0432\u043B\u0435\u0442\u0432\u043E\u0440\u0438\u0442\u0435\u043B\u044C\u043D\u043E", short: "3 (\u0443\u0434\u043E\u0432\u043B.)" };
-  return { word: "\u043D\u0435\u0443\u0434\u043E\u0432\u043B\u0435\u0442\u0432\u043E\u0440\u0438\u0442\u0435\u043B\u044C\u043D\u043E", short: "2 (\u043D\u0435\u0443\u0434.)" };
-}
-function gradeHint(flow, st) {
-  const avg = studentAverage(flow, st);
-  if (avg == null) return null;
-  const g = gradeFromAverage(avg);
-  return { avg, avgText: (Math.round(avg * 100) / 100).toFixed(2).replace(".", ",").replace(/,00$/, ""), ...g };
 }
 
 // src/core/similar.ts
@@ -17535,6 +17662,7 @@ export {
   buildFlowPackage,
   buildSingleDocFile,
   buildSinglePackage,
+  buildSummaryDocument,
   buildTabyelFile,
   buildTabyelModel,
   buildTabyelWorkbook,
@@ -17551,6 +17679,7 @@ export {
   createFlow,
   createProject,
   createStudent,
+  deadlineInfo,
   declineFioGenitive,
   defaultAiContext,
   defaultSchedule,
@@ -17574,6 +17703,7 @@ export {
   genderOf,
   generateDocx,
   generateStudentDocs,
+  generateSummaryDocx,
   getCompetenceSet,
   getHeaderLines,
   gradeFromAverage,

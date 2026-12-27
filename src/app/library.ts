@@ -245,20 +245,83 @@ export function fileMeta(file: ProjectState): string {
   return `${group} · ${st?.fio ? shortFio(st.fio) : 'ФИО не указано'}`;
 }
 
+function studentContentParts(s: ProjectState['students'][number]): { label: string; text: string }[] {
+  const out: { label: string; text: string }[] = [];
+  const push = (label: string, text: string) => {
+    const v = (text || '').replace(/\s+/g, ' ').trim();
+    if (v) out.push({ label, text: v });
+  };
+  push('ФИО', s.fio);
+  push('Организация', s.organization.name);
+  push('Адрес организации', s.organization.address);
+  push('Руководитель от организации', s.organization.supervisor);
+  push('Должность', s.organization.position);
+  push('Тема задания', s.topic);
+  push('Краткое содержание', s.summary);
+  for (const item of s.schedule) push('Календарный план', item.work);
+  for (const item of s.diary) push('Дневник', item.work);
+  push('Характеристика', s.characteristic.special);
+  push('Поощрения', s.characteristic.incentives);
+  push('Оценка в характеристике', s.characteristic.grade);
+  return out;
+}
+
 export function fileSearchText(file: ProjectState): string {
   const parts: string[] = [
     file.flow.title,
     file.flow.group,
     file.flow.kind,
+    file.flow.specialtyCode,
+    file.flow.specialtyName,
     file.flow.pmCode,
     file.flow.pmName,
-    file.flow.specialtyName,
+    file.flow.collegeSupervisor,
+    file.flow.template?.topic || '',
+    file.flow.template?.summary || '',
+    file.flow.template?.special || '',
     file.role === 'teacher' ? 'поток преподаватель' : 'студент',
   ];
   for (const s of file.students) {
-    parts.push(s.fio, s.organization.name, s.organization.supervisor, s.topic);
+    for (const part of studentContentParts(s)) parts.push(part.text);
   }
   return parts.join(' ').toLowerCase();
+}
+
+export interface SearchHit {
+  who: string;
+  label: string;
+  snippet: string;
+}
+
+/** Фрагменты содержимого файла (задание, дневник, план, характеристика), где встречается запрос. */
+export function fileSearchHits(file: ProjectState, query: string, limit = 3): SearchHit[] {
+  const q = query.trim().toLowerCase();
+  if (q.length < 2) return [];
+  const out: SearchHit[] = [];
+  const scan = (who: string, parts: { label: string; text: string }[]) => {
+    for (const part of parts) {
+      const idx = part.text.toLowerCase().indexOf(q);
+      if (idx < 0) continue;
+      const start = Math.max(0, idx - 30);
+      const end = Math.min(part.text.length, idx + q.length + 44);
+      const snippet = `${start > 0 ? '…' : ''}${part.text.slice(start, end)}${end < part.text.length ? '…' : ''}`;
+      out.push({ who, label: part.label, snippet });
+      if (out.length >= limit) return;
+    }
+  };
+  scan(
+    'Поток',
+    [
+      file.flow.template?.topic ? { label: 'Тема задания', text: file.flow.template.topic } : null,
+      file.flow.template?.summary ? { label: 'Краткое содержание', text: file.flow.template.summary } : null,
+      file.flow.template?.special ? { label: 'Характеристика', text: file.flow.template.special } : null,
+    ].filter(Boolean) as { label: string; text: string }[],
+  );
+  for (const s of file.students) {
+    if (out.length >= limit) break;
+    scan(s.fio.trim() || 'Без ФИО', studentContentParts(s));
+  }
+  return out.slice(0, limit);
 }
 
 export interface FileSummary {

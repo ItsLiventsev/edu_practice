@@ -16,7 +16,8 @@ import { parseRoster } from '../core/roster';
 import { findSimilarFios } from '../core/similar';
 import { readXlsxRows, rowsToRosterText } from '../core/xlsx/reader';
 import { studentAverage } from '../core/grades';
-import { studentStatus, validateFlow, validateStudent } from '../core/validate';
+import { deadlineInfo, studentStatus, validateFlow, validateStudent } from '../core/validate';
+import { clearAudit, loadAudit, logAudit, type AuditEntry } from './audit';
 import {
   applyTemplateToAll,
   applyTemplateToFile,
@@ -24,6 +25,7 @@ import {
   duplicateFile,
   fileMeta,
   fileSearchText,
+  fileSearchHits,
   fileKindLabel,
   loadLibrary,
   loadSnapshots,
@@ -93,6 +95,9 @@ type ModalState =
   | { kind: 'preview'; doc: DocKind }
   | { kind: 'tabyel' }
   | { kind: 'validation'; errors: { field: string; message: string }[]; total: number; run: () => void }
+  | { kind: 'library-check' }
+  | { kind: 'audit' }
+  | { kind: 'bulk-edit' }
   | { kind: 'external-change' }
   | { kind: 'template-save' }
   | { kind: 'competences' }
@@ -359,6 +364,7 @@ export function App() {
     setActiveId(f.flow.id);
     setMobileNav(false);
     showToast(role === 'student' ? 'Создан файл студента' : 'Создан поток группы');
+    logAudit('Создан файл', role === 'student' ? 'Студент' : 'Поток группы');
   };
 
   const handleDemo = () => {
@@ -372,6 +378,7 @@ export function App() {
     setView('work');
     setActiveId(f.flow.id);
     showToast('Демо-поток добавлен и открыт');
+    logAudit('Добавлен демо-поток', f.flow.title);
   };
 
   const toggleTheme = () => {
@@ -393,6 +400,7 @@ export function App() {
     const copy = duplicateFile(src);
     setLibrary((prev) => ({ ...prev, files: [...prev.files, copy] }));
     showToast('Создана копия файла');
+    logAudit('Создана копия файла', src.flow.title);
   };
 
   const handleExportFile = (id: string) => {
@@ -400,9 +408,11 @@ export function App() {
     if (!src) return;
     downloadBytes(`${safeName(src.flow.title)}.json`, projectJson(src), 'application/json');
     showToast('Файл проекта сохранён');
+    logAudit('Экспорт файла проекта', src.flow.title);
   };
 
   const deleteAllFiles = () => {
+    const deletedCount = library.files.length;
     const next: Library = {
       ...library,
       files: [],
@@ -417,11 +427,13 @@ export function App() {
     setMobileNav(false);
     setModal(null);
     showToast('Все файлы удалены');
+    logAudit('Удалены все файлы', `Файлов: ${deletedCount}`);
   };
 
   const confirmDeleteFile = () => {
     if (!modal || modal.kind !== 'delete-file') return;
     const id = modal.fileId;
+    const removedTitle = library.files.find((f) => f.flow.id === id)?.flow.title || '';
     setLibrary((prev) => ({
       ...prev,
       files: prev.files.filter((f) => f.flow.id !== id),
@@ -431,6 +443,7 @@ export function App() {
     if (activeId === id) setActiveId(null);
     setModal(null);
     showToast('Файл удалён');
+    logAudit('Файл удалён', removedTitle);
   };
 
   const collectProjectFiles = async (files: FileList | File[]): Promise<ProjectState[]> => {
@@ -580,6 +593,7 @@ export function App() {
       const res = await fn();
       downloadBytes(res.fileName, res.data, mime);
       showToast(doneText || `Файл «${res.fileName}» готов`);
+      logAudit('Скачан файл', res.fileName);
     } catch (e) {
       showToast((e as Error)?.message || 'Не удалось собрать файл', 'error');
     } finally {
@@ -620,6 +634,7 @@ export function App() {
     if (!activeFile) return;
     downloadBytes(`${safeName(activeFile.flow.title)}.json`, projectJson(activeFile), 'application/json');
     showToast('Файл проекта сохранён');
+    logAudit('Сохранён проект JSON', activeFile.flow.title);
   };
 
   const downloadBackup = () => {
@@ -628,6 +643,21 @@ export function App() {
     downloadBytes('formulyar-backup.json', bytes, 'application/json');
     try { localStorage.setItem('formulyar.lastBackup.v1', new Date().toISOString()); setLastBackup(new Date().toISOString()); } catch { /* ignore */ }
     showToast('Резервная копия всех файлов скачана');
+    logAudit('Скачана резервная копия', `Файлов: ${library.files.length}`);
+  };
+
+  const downloadApp = async () => {
+    try {
+      const res = await fetch(window.location.href, { cache: 'no-cache' });
+      const html = await res.text();
+      if (!html) throw new Error('Пустой ответ');
+      const bytes = new TextEncoder().encode(html);
+      downloadBytes('formulyar.html', bytes, 'text/html;charset=utf-8');
+      showToast('Приложение скачано: formulyar.html — тот же офлайн-файл, можно открывать без интернета');
+      logAudit('Скачано приложение', 'formulyar.html');
+    } catch {
+      showToast('Не удалось получить HTML — откройте приложение по http(s), либо скачайте formulyar.html из репозитория вручную', 'error');
+    }
   };
 
   const onTheme = () => {
@@ -854,6 +884,7 @@ export function App() {
         mutateFile(activeFile.flow.id, () => ({ ...snap.data, updatedAt: Date.now() }));
         setSnapshots(loadSnapshots(activeFile.flow.id).map((x) => ({ at: x.at })));
         showToast('Версия восстановлена');
+        logAudit('Восстановлена версия', activeFile.flow.title);
       },
     });
   };
@@ -872,6 +903,29 @@ export function App() {
       updatedAt: Date.now(),
     }));
     showToast(`Оценка ${grade} проставлена всем студентам`);
+    logAudit('Оценки всем студентам', `Оценка ${grade} · ${activeFile.flow.title}`);
+  };
+
+  const applyBulkEdit = (org: StudentRecord['organization'], onlyEmpty: boolean) => {
+    if (!activeFile) return;
+    const pick = (v: string, old: string) => (v ? (onlyEmpty && old.trim() ? old : v) : old);
+    let changed = 0;
+    const students = activeFile.students.map((st) => {
+      const cur = st.organization;
+      const next = {
+        name: pick(org.name, cur.name),
+        address: pick(org.address, cur.address),
+        supervisor: pick(org.supervisor, cur.supervisor),
+        position: pick(org.position, cur.position),
+      };
+      const diff = next.name !== cur.name || next.address !== cur.address || next.supervisor !== cur.supervisor || next.position !== cur.position;
+      if (diff) changed++;
+      return { ...st, organization: next, updatedAt: diff ? Date.now() : st.updatedAt };
+    });
+    updateActive((f) => ({ ...f, students, updatedAt: Date.now() }));
+    setModal(null);
+    showToast(changed ? `Массовая правка применена: обновлено студентов — ${changed}` : 'Изменений нет');
+    if (changed) logAudit('Массовая правка потока', `${activeFile.flow.title} · студентов: ${changed}`);
   };
 
   const askDeleteAll = () => {
@@ -1067,6 +1121,7 @@ export function App() {
               onExportTemplates={exportTemplates}
               onImportTemplates={() => tplInputRef.current?.click()}
               onOpenSummary={() => setModal({ kind: 'summary' })}
+              onOpenBulkEdit={() => setModal({ kind: 'bulk-edit' })}
             />
           ) : (
             <RolePicker
@@ -1198,6 +1253,16 @@ export function App() {
         <SearchModal lib={library} onOpen={openFile} onClose={() => setModal(null)} />
       ) : null}
 
+      {modal?.kind === 'library-check' ? (
+        <LibraryCheckModal lib={library} onOpen={openFile} onClose={() => setModal(null)} />
+      ) : null}
+
+      {modal?.kind === 'audit' ? <AuditModal onClose={() => setModal(null)} /> : null}
+
+      {modal?.kind === 'bulk-edit' && activeFile ? (
+        <BulkEditModal file={activeFile} onApply={applyBulkEdit} onClose={() => setModal(null)} />
+      ) : null}
+
       {modal?.kind === 'settings' ? (
         <SettingsModal
           library={library}
@@ -1205,6 +1270,7 @@ export function App() {
           onClose={() => setModal(null)}
           onTheme={onTheme}
           onBackup={downloadBackup}
+          onDownloadApp={downloadApp}
           onImport={() => { setModal(null); fileInputRef.current?.click(); }}
           onDeleteAll={askDeleteAll}
           activeFile={activeFile}
@@ -1212,6 +1278,8 @@ export function App() {
           onRestoreSnapshot={restoreSnapshot}
           onCompetences={() => setModal({ kind: 'competences' })}
           onChangelog={() => setModal({ kind: 'changelog' })}
+          onLibraryCheck={() => setModal({ kind: 'library-check' })}
+          onAudit={() => setModal({ kind: 'audit' })}
         />
       ) : null}
 
@@ -1458,6 +1526,7 @@ function FilePage(props: {
   onExportTemplates: () => void;
   onImportTemplates: () => void;
   onOpenSummary: () => void;
+  onOpenBulkEdit: () => void;
 }) {
   const { file, student, updateActive, setActiveStudent, onToast } = props;
   const flow = file.flow;
@@ -1509,6 +1578,7 @@ function FilePage(props: {
   const nextStudent = idx >= 0 && idx < file.students.length - 1 ? file.students[idx + 1] : null;
 
   const summary = summarizeFile(file);
+  const dl = deadlineInfo(flow);
 
   const scrollToSection = (id: string) => {
     const el = document.getElementById(id);
@@ -1569,6 +1639,11 @@ function FilePage(props: {
             <span class={`badge ${summary.errors ? 'badge--clay' : summary.warns ? 'badge--ochre' : 'badge--olive'}`}>
               <i aria-hidden="true" />{summary.errors ? 'есть ошибки' : summary.warns ? 'есть заметки' : 'всё готово'}
             </span>
+            {dl.overdue ? (
+              <span class="badge badge--clay">
+                <i aria-hidden="true" />срок истёк {Math.abs(dl.daysLeft ?? 0)} дн. назад
+              </span>
+            ) : null}
           </div>
         </div>
 
@@ -1615,6 +1690,9 @@ function FilePage(props: {
                     </button>
                     <button class="btn btn--soft btn--sm" type="button" onClick={applyTemplateAll} title="Заменить задание у всех студентов шаблоном потока">
                       <Icon name="refresh" size={15} /> Шаблон задания — всем
+                    </button>
+                    <button class="btn btn--soft btn--sm" type="button" onClick={props.onOpenBulkEdit} title="Изменить организацию у всех студентов сразу">
+                      <Icon name="edit" size={15} /> Массовая правка потока
                     </button>
                     <span class="mini-note" style={{ marginLeft: 'auto' }}>
                       {plural(file.students.length, 'студент', 'студента', 'студентов')}
@@ -2166,7 +2244,7 @@ function SearchModal(props: { lib: Library; onOpen: (id: string) => void; onClos
         <input
           ref={ref}
           value={q}
-          placeholder="Название, группа, ФИО, организация…"
+          placeholder="Название, ФИО, организация, текст задания и дневника…"
           aria-label="Поиск по файлам"
           onInput={(e) => setQ((e.currentTarget as HTMLInputElement).value)}
           onKeyDown={(e) => {
@@ -2180,12 +2258,18 @@ function SearchModal(props: { lib: Library; onOpen: (id: string) => void; onClos
         ) : (
           results.slice(0, 14).map((f) => {
             const st = summarizeFile(f);
+            const hits = q.trim().length >= 2 ? fileSearchHits(f, q) : [];
             return (
               <button type="button" class="search-row" key={f.flow.id} onClick={() => go(f.flow.id)}>
                 <span class={`ti ti--${f.role}`}><Icon name={f.role === 'teacher' ? 'users' : 'doc'} size={16} /></span>
                 <span class="search-copy">
                   <b>{f.flow.title || 'Без названия'}</b>
                   <small>{fileMeta(f)} · {fileKindLabel(f)}</small>
+                  {hits.map((h, i) => (
+                    <span class="search-hit" key={i}>
+                      <b>{h.who}</b> · {h.label}: {h.snippet}
+                    </span>
+                  ))}
                 </span>
                 {st.errors > 0 ? <span class="dot-err" /> : null}
                 {f.pinned ? <Icon name="pin" size={14} /> : null}
@@ -2203,12 +2287,179 @@ function SearchModal(props: { lib: Library; onOpen: (id: string) => void; onClos
   );
 }
 
+function LibraryCheckModal(props: { lib: Library; onOpen: (id: string) => void; onClose: () => void }) {
+  const report = useMemo(() => {
+    return props.lib.files
+      .map((f) => {
+        const flowIssues = validateFlow(f.flow).map((i) => ({ ...i, who: '' }));
+        const studentIssues = f.students.flatMap((st) => {
+          const who = st.fio.trim() || 'Без ФИО';
+          return validateStudent(f.flow, st).map((i) => ({ ...i, who }));
+        });
+        const issues = [...flowIssues, ...studentIssues];
+        const errors = issues.filter((i) => i.level === 'error').length;
+        const warns = issues.filter((i) => i.level === 'warn').length;
+        return { file: f, issues, errors, warns };
+      })
+      .sort((a, b) => b.errors - a.errors || b.warns - a.warns || (a.file.flow.title || '').localeCompare(b.file.flow.title || '', 'ru'));
+  }, [props.lib.files]);
+
+  const withIssues = report.filter((r) => r.errors + r.warns > 0);
+  const cleanCount = report.length - withIssues.length;
+  const totalErrors = report.reduce((s, r) => s + r.errors, 0);
+  const totalWarns = report.reduce((s, r) => s + r.warns, 0);
+
+  return (
+    <Modal title="Проверка библиотеки" onClose={props.onClose} wide>
+      {report.length === 0 ? (
+        <p class="modal-text">В библиотеке пока нет файлов — проверять нечего.</p>
+      ) : (
+        <>
+          <p class="modal-text">
+            Проверено файлов: <b>{report.length}</b>. Ошибок: <b>{totalErrors}</b>, предупреждений: <b>{totalWarns}</b>.
+            {withIssues.length === 0
+              ? ' Всё в порядке — замечаний нет.'
+              : ` Файлов с замечаниями: ${withIssues.length}, без замечаний: ${cleanCount}.`}
+          </p>
+          {withIssues.length === 0 ? (
+            <p class="search-empty">Ошибок и предупреждений не найдено. Можно переходить к выгрузке документов.</p>
+          ) : (
+            <div class="search-results libcheck-list">
+              {withIssues.map((r) => (
+                <div class="libcheck-card" key={r.file.flow.id}>
+                  <div class="libcheck-head">
+                    <span class={`ti ti--${r.file.role}`}>
+                      <Icon name={r.file.role === 'teacher' ? 'users' : 'doc'} size={16} />
+                    </span>
+                    <span class="search-copy">
+                      <b>{r.file.flow.title || 'Без названия'}</b>
+                      <small>{fileMeta(r.file)} · {fileKindLabel(r.file)}</small>
+                    </span>
+                    <span class="libcheck-counts">
+                      {r.errors > 0 ? <span class="badge badge--clay"><i />Ошибок: {r.errors}</span> : null}
+                      {r.warns > 0 ? <span class="badge badge--ochre"><i />Предупр.: {r.warns}</span> : null}
+                    </span>
+                    <button
+                      class="btn btn--soft btn--sm"
+                      type="button"
+                      onClick={() => {
+                        props.onOpen(r.file.flow.id);
+                        props.onClose();
+                      }}
+                    >
+                      Открыть
+                    </button>
+                  </div>
+                  <ul class="validation-list libcheck-issues">
+                    {r.issues.slice(0, 12).map((i, idx) => (
+                      <li key={idx}>
+                        {i.who ? <b>{i.who}: </b> : null}
+                        {i.message}
+                      </li>
+                    ))}
+                    {r.issues.length > 12 ? <li>…и ещё {r.issues.length - 12}</li> : null}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+      <div class="modal-actions">
+        <button class="btn btn--accent" type="button" onClick={props.onClose}>Понятно</button>
+      </div>
+    </Modal>
+  );
+}
+
+function AuditModal(props: { onClose: () => void }) {
+  const [entries, setEntries] = useState<AuditEntry[]>(() => loadAudit());
+  const clear = () => {
+    clearAudit();
+    setEntries([]);
+  };
+  return (
+    <Modal title="Журнал действий" onClose={props.onClose} wide>
+      <p class="modal-text">Последние действия в приложении (хранится только в этом браузере, до 300 записей).</p>
+      {entries.length === 0 ? (
+        <p class="search-empty">Журнал пока пуст — действия ещё не записывались.</p>
+      ) : (
+        <div class="audit-list">
+          {entries.map((e, i) => (
+            <div class="audit-row" key={`${e.at}-${i}`}>
+              <span class="audit-time">{new Date(e.at).toLocaleString('ru-RU')}</span>
+              <span class="audit-body">
+                <b>{e.action}</b>
+                {e.detail ? <small>{e.detail}</small> : null}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+      <div class="modal-actions">
+        <button class="btn btn--ghost" type="button" onClick={clear} disabled={!entries.length}>Очистить журнал</button>
+        <button class="btn btn--accent" type="button" onClick={props.onClose}>Понятно</button>
+      </div>
+    </Modal>
+  );
+}
+
+function BulkEditModal(props: {
+  file: ProjectState;
+  onApply: (org: StudentRecord['organization'], onlyEmpty: boolean) => void;
+  onClose: () => void;
+}) {
+  const org = props.file.flow.organization;
+  const [name, setName] = useState(org.name || '');
+  const [address, setAddress] = useState(org.address || '');
+  const [supervisor, setSupervisor] = useState(org.supervisor || '');
+  const [position, setPosition] = useState(org.position || '');
+  const [onlyEmpty, setOnlyEmpty] = useState(false);
+  return (
+    <Modal title="Массовая правка потока" onClose={props.onClose}>
+      <p class="modal-text">
+        Значения из формы будут применены ко всем студентам потока ({plural(props.file.students.length, 'студент', 'студента', 'студентов')}).
+        Пустые поля формы ничего не меняют.
+      </p>
+      <div class="modal-body">
+        <Field label="Название организации">
+          <input class="input" value={name} onInput={(e) => setName((e.currentTarget as HTMLInputElement).value)} placeholder="Например: ООО «Ромашка»" />
+        </Field>
+        <Field label="Адрес организации">
+          <input class="input" value={address} onInput={(e) => setAddress((e.currentTarget as HTMLInputElement).value)} placeholder="г. Москва, ул. Примерная, д. 1" />
+        </Field>
+        <Field label="Руководитель от организации">
+          <input class="input" value={supervisor} onInput={(e) => setSupervisor((e.currentTarget as HTMLInputElement).value)} placeholder="Иванов И. И." />
+        </Field>
+        <Field label="Должность">
+          <input class="input" value={position} onInput={(e) => setPosition((e.currentTarget as HTMLInputElement).value)} placeholder="практикант" />
+        </Field>
+        <label class="bulk-check">
+          <input type="checkbox" checked={onlyEmpty} onChange={(e) => setOnlyEmpty((e.currentTarget as HTMLInputElement).checked)} />
+          Заполнять только пустые поля (заполненные не трогать)
+        </label>
+      </div>
+      <div class="modal-actions">
+        <button class="btn btn--ghost" type="button" onClick={props.onClose}>Отмена</button>
+        <button
+          class="btn btn--accent"
+          type="button"
+          onClick={() => props.onApply({ name: name.trim(), address: address.trim(), supervisor: supervisor.trim(), position: position.trim() }, onlyEmpty)}
+        >
+          Применить ко всем
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
 function SettingsModal(props: {
   library: Library;
   lastBackup: string | null;
   onClose: () => void;
   onTheme: () => void;
   onBackup: () => void;
+  onDownloadApp: () => void;
   onImport: () => void;
   onDeleteAll: () => void;
   activeFile: ProjectState | null;
@@ -2216,6 +2467,8 @@ function SettingsModal(props: {
   onRestoreSnapshot: (i: number) => void;
   onCompetences: () => void;
   onChangelog: () => void;
+  onLibraryCheck: () => void;
+  onAudit: () => void;
 }) {
   const count = props.library.files.length;
   const backupTime = props.lastBackup ? new Date(props.lastBackup).getTime() : NaN;
@@ -2251,6 +2504,9 @@ function SettingsModal(props: {
             <button class="btn btn--soft btn--sm" type="button" onClick={props.onBackup}>
               <Icon name="download" size={15} /> Скачать копию
             </button>
+            <button class="btn btn--soft btn--sm" type="button" onClick={props.onDownloadApp}>
+              <Icon name="download" size={15} /> Скачать приложение
+            </button>
             <button class="btn btn--soft btn--sm" type="button" onClick={props.onImport}>
               <Icon name="upload" size={15} /> Импорт
             </button>
@@ -2263,6 +2519,28 @@ function SettingsModal(props: {
           </div>
           <div class="settings-actions">
             <button class="btn btn--soft btn--sm" type="button" onClick={props.onCompetences}>Редактировать JSON</button>
+          </div>
+        </div>
+        <div class="settings-row">
+          <div>
+            <b>Проверка библиотеки</b>
+            <small>Собрать ошибки и предупреждения по всем файлам сразу: незаполненные поля, даты, табель, план, дневник.</small>
+          </div>
+          <div class="settings-actions">
+            <button class="btn btn--soft btn--sm" type="button" onClick={props.onLibraryCheck}>
+              <Icon name="alert" size={15} /> Проверить
+            </button>
+          </div>
+        </div>
+        <div class="settings-row">
+          <div>
+            <b>Журнал действий</b>
+            <small>Последние действия: создание, удаление, импорт и скачивание файлов, правки. Хранится только в этом браузере.</small>
+          </div>
+          <div class="settings-actions">
+            <button class="btn btn--soft btn--sm" type="button" onClick={props.onAudit}>
+              <Icon name="clock" size={15} /> Открыть журнал
+            </button>
           </div>
         </div>
         <div class="settings-row">
