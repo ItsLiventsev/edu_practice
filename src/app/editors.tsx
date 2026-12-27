@@ -270,8 +270,9 @@ function DiaryEditor(props: { flow: Flow; items: DiaryItem[]; schedule: Schedule
   const [bulk, setBulk] = useState<string>(GRADE_OPTIONS[0].label);
   const [bulkDone, setBulkDone] = useState(false);
   const applyBulk = () => {
-    if (!bulk || items.length === 0) return;
-    onChange((s) => ({ diary: s.diary.map((it) => ({ ...it, grade: bulk })) }));
+    if (items.length === 0) return;
+    const grade = bulk.trim();
+    onChange((s) => ({ diary: s.diary.map((it) => ({ ...it, grade })) }));
     setBulkDone(true);
     window.setTimeout(() => setBulkDone(false), 1600);
   };
@@ -286,6 +287,7 @@ function DiaryEditor(props: { flow: Flow; items: DiaryItem[]; schedule: Schedule
             aria-label="Оценка для всех записей дневника"
             onChange={(e) => setBulk(text(e))}
           >
+            <option value=" ">{' '}</option>
             {GRADE_OPTIONS.map((g) => (
               <option value={g.label} key={g.label}>{g.label}</option>
             ))}
@@ -328,11 +330,11 @@ function DiaryEditor(props: { flow: Flow; items: DiaryItem[]; schedule: Schedule
                 <td class="grade">
                   <select
                     class="input"
-                    value={normGradeLabel(it.grade)}
+                    value={normGradeLabel(it.grade) || ' '}
                     aria-label={`Оценка работы ${i + 1}`}
-                    onChange={(e) => patch(it.id, { grade: text(e) })}
+                    onChange={(e) => patch(it.id, { grade: text(e).trim() })}
                   >
-                    <option value="">—</option>
+                    <option value=" ">{' '}</option>
                     {GRADE_OPTIONS.map((g) => (
                       <option value={g.label} key={g.label}>{g.label}</option>
                     ))}
@@ -696,13 +698,13 @@ function gradeSelect(value: number | null | undefined, onChange: (v: number | nu
     <select
       class="input input--sm"
       aria-label={label}
-      value={value == null ? '' : String(value)}
+      value={value == null ? ' ' : String(value)}
       onChange={(e) => {
         const v = (e.currentTarget as HTMLSelectElement).value;
-        onChange(v === '' ? null : Number(v));
+        onChange(v.trim() === '' ? null : Number(v));
       }}
     >
-      <option value="">—</option>
+      <option value=" ">{' '}</option>
       {GRADE_OPTIONS.map((g) => (
         <option value={String(g.value)} key={g.value}>{g.label}</option>
       ))}
@@ -728,7 +730,7 @@ export function GradesEditor(props: {
     if (typeof v === 'number' && Number.isFinite(v)) nums.push(v);
   }
   const avg = nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : null;
-  const [bulk, setBulk] = useState<number>(5);
+  const [bulk, setBulk] = useState<number | null>(5);
   const [bulkDone, setBulkDone] = useState(false);
   const applyBulk = () => {
     const pkMap: Record<string, number | null> = {};
@@ -746,10 +748,14 @@ export function GradesEditor(props: {
         <span class="bulk-label">Оценка для всех компетенций</span>
         <select
           class="bulk-select"
-          value={bulk}
+          value={bulk == null ? ' ' : String(bulk)}
           aria-label="Оценка для всех компетенций"
-          onChange={(e) => setBulk(Number(text(e)))}
+          onChange={(e) => {
+            const v = text(e);
+            setBulk(v.trim() === '' ? null : Number(v));
+          }}
         >
+          <option value=" "> </option>
           {GRADE_OPTIONS.map((g) => (
             <option value={g.value} key={g.value}>{g.label}</option>
           ))}
@@ -854,8 +860,8 @@ function CharacteristicEditor(props: { flow: Flow; student: StudentRecord; value
           </select>
         </Field>
         <Field label="Оценка">
-          <select class="input" data-vfield="grade" value={value.grade} onChange={(e) => onChange({ grade: text(e) })}>
-            <option value="">—</option>
+          <select class="input" data-vfield="grade" value={value.grade || ' '} onChange={(e) => onChange({ grade: text(e).trim() })}>
+            <option value=" ">{' '}</option>
             {CHAR_GRADE_OPTIONS.map((g) => (
               <option value={g} key={g}>{g}</option>
             ))}

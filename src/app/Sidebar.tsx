@@ -35,7 +35,9 @@ export function Sidebar(props: SidebarProps) {
   const [query, setQuery] = useState('');
   const [menu, setMenu] = useState<Ctx>(null);
   const [newMenu, setNewMenu] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [peek, setPeek] = useState(false);
+  const moreRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const compact = lib.ui.sidebarCollapsed;
 
@@ -73,11 +75,21 @@ export function Sidebar(props: SidebarProps) {
       if (e.key === 'Escape') {
         setMenu(null);
         setNewMenu(false);
+        setMoreOpen(false);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onDoc = (e: MouseEvent) => {
+      if (moreRef.current && !moreRef.current.contains(e.target as Node)) setMoreOpen(false);
+    };
+    window.addEventListener('mousedown', onDoc);
+    return () => window.removeEventListener('mousedown', onDoc);
+  }, [moreOpen]);
 
   useEffect(() => {
     if (!menu && !newMenu) return;
@@ -332,32 +344,54 @@ export function Sidebar(props: SidebarProps) {
             <span class="si"><Icon name="upload" size={16} /></span>
             <span class="sb-txt">Импорт файла</span>
           </button>
-          {lib.files.length > 0 ? (
-            <button class="side-btn side-btn--danger" type="button" onClick={props.onDeleteAll} title="Удалить все файлы из библиотеки">
-              <span class="si"><Icon name="trash" size={16} /></span>
-              <span class="sb-txt">Удалить всё</span>
-            </button>
-          ) : null}
-          <button class="side-btn" type="button" onClick={props.onOpenRobots} title="Роботы и ИИ: промпты для шаблона и проекта">
-            <span class="si"><Icon name="sparkle" size={16} /></span>
-            <span class="sb-txt">Роботы и ИИ</span>
-          </button>
-          <button class="side-btn" type="button" onClick={props.onOpenAdapt} title="Адаптация: шапка организации, конфиг, настройка под колледж">
-            <span class="si"><Icon name="settings" size={16} /></span>
-            <span class="sb-txt">Адаптация</span>
-          </button>
-          <button class="side-btn" type="button" onClick={props.onOpenHelp} title="Помощь, FAQ и документы">
-            <span class="si"><Icon name="help" size={16} /></span>
-            <span class="sb-txt">Помощь и FAQ</span>
-          </button>
           <button class="side-btn" type="button" onClick={props.onOpenSettings} title="Настройки и резервная копия">
             <span class="si"><Icon name="settings" size={16} /></span>
             <span class="sb-txt">Настройки</span>
           </button>
-          <a class="side-btn" href={SITE_URL} target="_blank" rel="noopener noreferrer" title="Перейти на основной сайт itsliventsev.github.io">
-            <span class="si"><Icon name="external" size={16} /></span>
-            <span class="sb-txt">Основной сайт</span>
-          </a>
+          <div class={`side-more${moreOpen ? ' is-open' : ''}`} ref={moreRef}>
+            {moreOpen ? (
+              <div class="side-more-pop" role="menu" aria-label="Дополнительные разделы">
+                <div class="menu-top">Дополнительно</div>
+                <button class="side-btn" type="button" role="menuitem" onClick={() => { setMoreOpen(false); props.onOpenRobots(); }}>
+                  <span class="si"><Icon name="sparkle" size={16} /></span>
+                  <span class="sb-txt">Роботы и ИИ</span>
+                </button>
+                <button class="side-btn" type="button" role="menuitem" onClick={() => { setMoreOpen(false); props.onOpenAdapt(); }}>
+                  <span class="si"><Icon name="settings" size={16} /></span>
+                  <span class="sb-txt">Адаптация</span>
+                </button>
+                <button class="side-btn" type="button" role="menuitem" onClick={() => { setMoreOpen(false); props.onOpenHelp(); }}>
+                  <span class="si"><Icon name="help" size={16} /></span>
+                  <span class="sb-txt">Помощь и FAQ</span>
+                </button>
+                <a class="side-btn" role="menuitem" href={SITE_URL} target="_blank" rel="noopener noreferrer" onClick={() => setMoreOpen(false)} title="Перейти на основной сайт itsliventsev.github.io">
+                  <span class="si"><Icon name="external" size={16} /></span>
+                  <span class="sb-txt">Основной сайт</span>
+                </a>
+                {lib.files.length > 0 ? (
+                  <>
+                    <hr />
+                    <button class="side-btn side-btn--danger" type="button" role="menuitem" onClick={() => { setMoreOpen(false); props.onDeleteAll(); }} title="Удалить все файлы из библиотеки">
+                      <span class="si"><Icon name="trash" size={16} /></span>
+                      <span class="sb-txt">Удалить всё</span>
+                    </button>
+                  </>
+                ) : null}
+              </div>
+            ) : null}
+            <button
+              class="side-btn side-more-toggle"
+              type="button"
+              aria-haspopup="menu"
+              aria-expanded={moreOpen}
+              onClick={() => setMoreOpen((v) => !v)}
+              title="Дополнительные разделы"
+            >
+              <span class="si"><Icon name="more" size={16} /></span>
+              <span class="sb-txt">Ещё</span>
+              <span class="side-more-arrow" aria-hidden="true"><Icon name="chevron-down" size={14} /></span>
+            </button>
+          </div>
           <div class="side-foot-row">
             <button class="tb-btn" type="button" onClick={props.onToggleTheme} title={lib.ui.theme === 'dark' ? 'Светлая тема' : 'Тёмная тема'} aria-label="Сменить тему">
               <Icon name={lib.ui.theme === 'dark' ? 'sun' : 'moon'} size={17} />

@@ -153,12 +153,12 @@ export function TemplateSaveContent(props: { file: ProjectState; onSave: (name: 
 
 export function SummaryContent(props: {
   file: ProjectState;
-  onBulkGrades: (grade: number) => void;
+  onBulkGrades: (grade: number | null) => void;
   onToast: (text: string, kind?: 'error') => void;
 }) {
   const { file } = props;
   const set = getCompetenceSet(file.flow.specialtyCode, file.flow.pmCode);
-  const [bulk, setBulk] = useState(5);
+  const [bulk, setBulk] = useState<number | null>(5);
   const [docxBusy, setDocxBusy] = useState(false);
   const deadline = deadlineInfo(file.flow);
   const rows = file.students.map((st) => {
@@ -244,7 +244,16 @@ export function SummaryContent(props: {
       ) : null}
       <div class="summary-bulk">
         <span class="bulk-label">Оценка ПК и ОК всем студентам</span>
-        <select class="bulk-select" value={bulk} aria-label="Оценка всем студентам" onChange={(e) => setBulk(Number((e.currentTarget as HTMLSelectElement).value))}>
+        <select
+          class="bulk-select"
+          value={bulk == null ? ' ' : String(bulk)}
+          aria-label="Оценка всем студентам"
+          onChange={(e) => {
+            const v = (e.currentTarget as HTMLSelectElement).value;
+            setBulk(v.trim() === '' ? null : Number(v));
+          }}
+        >
+          <option value=" ">{' '}</option>
           {GRADE_OPTIONS.map((g) => <option value={g.value} key={g.value}>{g.label}</option>)}
         </select>
         <button class="btn btn--soft btn--sm" type="button" onClick={() => props.onBulkGrades(bulk)}>

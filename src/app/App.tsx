@@ -888,7 +888,7 @@ export function App() {
       },
     });
   };
-  const applyBulkGradesAll = (grade: number) => {
+  const applyBulkGradesAll = (grade: number | null) => {
     if (!activeFile) return;
     updateActive((f) => ({
       ...f,
@@ -902,8 +902,8 @@ export function App() {
       }),
       updatedAt: Date.now(),
     }));
-    showToast(`Оценка ${grade} проставлена всем студентам`);
-    logAudit('Оценки всем студентам', `Оценка ${grade} · ${activeFile.flow.title}`);
+    showToast(grade == null ? 'Оценки сняты у всех студентов' : `Оценка ${grade} проставлена всем студентам`);
+    logAudit('Оценки всем студентам', grade == null ? `Без оценки · ${activeFile.flow.title}` : `Оценка ${grade} · ${activeFile.flow.title}`);
   };
 
   const applyBulkEdit = (org: StudentRecord['organization'], onlyEmpty: boolean) => {
