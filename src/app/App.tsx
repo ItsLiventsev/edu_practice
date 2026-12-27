@@ -45,6 +45,8 @@ import { Icon, type IconName } from './icons';
 import { RolePicker } from './RolePicker';
 import { Sidebar } from './Sidebar';
 import { RobotsPage } from './robots';
+import { AdaptPage } from './adapt';
+import { applyOrgHeader } from './org';
 import { Field, FlowEditor, GRADE_OPTIONS, SectionCard, StudentEditor } from './editors';
 import { APP_VERSION, ChangelogContent, HelpContent, PrivacyContent, TermsContent } from './info';
 import { CompetencesContent, SummaryContent, TemplateSaveContent, TemplatesBox } from './extra';
@@ -108,8 +110,11 @@ interface ToastState {
 
 export function App() {
   const [library, setLibrary] = useState<Library>(() => loadLibrary());
+  const [lastBackup, setLastBackup] = useState<string | null>(() => {
+    try { return localStorage.getItem('formulyar.lastBackup.v1'); } catch { return null; }
+  });
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [view, setView] = useState<'work' | 'robots'>('work');
+  const [view, setView] = useState<'work' | 'robots' | 'adapt'>('work');
   const [toast, setToast] = useState<ToastState | null>(null);
   const [modal, setModal] = useState<ModalState>(null);
   const [status, setStatus] = useState<'saved' | 'saving' | 'error'>('saved');
@@ -145,6 +150,11 @@ export function App() {
     document.documentElement.dataset.theme = theme;
     localStorage.setItem('formulyar.theme', theme);
   }, [theme]);
+
+  // организация, заданная в настройках, применяется к генераторам DOCX сразу после загрузки
+  useEffect(() => {
+    applyOrgHeader();
+  }, []);
 
   // автосохранение библиотеки (первое состояние — только что загруженное, его не перезаписываем)
   useEffect(() => {
@@ -313,6 +323,16 @@ export function App() {
   const openRobots = () => {
     setModal(null);
     setView('robots');
+    setMobileNav(false);
+    setTopMenu(false);
+    window.requestAnimationFrame(() => {
+      document.getElementById('scroller')?.scrollTo({ top: 0 });
+    });
+  };
+
+  const openAdapt = () => {
+    setModal(null);
+    setView('adapt');
     setMobileNav(false);
     setTopMenu(false);
     window.requestAnimationFrame(() => {
@@ -606,6 +626,7 @@ export function App() {
     const payload = { app: 'formulyar', version: 1, exportedAt: new Date().toISOString(), files: library.files };
     const bytes = new TextEncoder().encode(JSON.stringify(payload, null, 2));
     downloadBytes('formulyar-backup.json', bytes, 'application/json');
+    try { localStorage.setItem('formulyar.lastBackup.v1', new Date().toISOString()); setLastBackup(new Date().toISOString()); } catch { /* ignore */ }
     showToast('Резервная копия всех файлов скачана');
   };
 
@@ -885,6 +906,7 @@ export function App() {
       onOpenSettings={() => setModal({ kind: 'settings' })}
       onOpenHelp={() => setModal({ kind: 'help' })}
       onOpenRobots={openRobots}
+      onOpenAdapt={openAdapt}
       onDeleteAll={askDeleteAll}
     />
   );
@@ -914,7 +936,9 @@ export function App() {
             <nav class="crumbs" aria-label="Путь">
               <button class="crumb" type="button" onClick={goHome}>Файлы</button>
               <span class="sep" aria-hidden="true">/</span>
-              {view === 'robots' ? (
+              {view === 'adapt' ? (
+                <span class="crumb crumb--current">Адаптация</span>
+              ) : view === 'robots' ? (
                 <span class="crumb crumb--current">Роботы</span>
               ) : activeFile ? (
                 <span class="crumb crumb--current" title={activeFile.flow.title}>{activeFile.flow.title || 'Без названия'}</span>
@@ -1003,7 +1027,12 @@ export function App() {
         </header>
 
         <main class="scroller" id="scroller">
-          {view === 'robots' ? (
+          {view === 'adapt' ? (
+            <AdaptPage
+              onBack={() => setView('work')}
+              onToast={showToast}
+            />
+          ) : view === 'robots' ? (
             <RobotsPage
               activeFile={activeFile}
               onBack={() => setView('work')}
@@ -1048,11 +1077,12 @@ export function App() {
               onTerms={() => setModal({ kind: 'terms' })}
               onHelp={() => setModal({ kind: 'help' })}
               onOpenRobots={openRobots}
+              onOpenAdapt={openAdapt}
             />
           )}
         </main>
 
-        {view !== 'robots' && activeFile && activeStudent ? (
+        {view !== 'robots' && view !== 'adapt' && activeFile && activeStudent ? (
           <div class="mobile-actions" role="group" aria-label="Быстрые действия">
             <button class="btn btn--accent" type="button" onClick={downloadPackage} disabled={!!busy}>
               <Icon name="download" size={17} />
@@ -1171,6 +1201,7 @@ export function App() {
       {modal?.kind === 'settings' ? (
         <SettingsModal
           library={library}
+          lastBackup={lastBackup}
           onClose={() => setModal(null)}
           onTheme={onTheme}
           onBackup={downloadBackup}
@@ -2174,6 +2205,7 @@ function SearchModal(props: { lib: Library; onOpen: (id: string) => void; onClos
 
 function SettingsModal(props: {
   library: Library;
+  lastBackup: string | null;
   onClose: () => void;
   onTheme: () => void;
   onBackup: () => void;
@@ -2186,6 +2218,9 @@ function SettingsModal(props: {
   onChangelog: () => void;
 }) {
   const count = props.library.files.length;
+  const backupTime = props.lastBackup ? new Date(props.lastBackup).getTime() : NaN;
+  const backupAgeDays = Number.isFinite(backupTime) ? Math.floor((Date.now() - backupTime) / 86400000) : null;
+  const backupStale = count > 0 && (backupAgeDays === null || backupAgeDays >= 7);
   return (
     <Modal title="Настройки" onClose={props.onClose}>
       <div class="settings-list">
@@ -2202,6 +2237,15 @@ function SettingsModal(props: {
           <div>
             <b>Файлы и резервная копия</b>
             <small>В библиотеке {plural(props.library.files.length, 'файл', 'файла', 'файлов')}. Всё хранится в этом браузере — сделайте копию, чтобы перенести на другой компьютер.</small>
+            {backupAgeDays !== null ? (
+              <small class={backupStale ? 'backup-warn' : 'backup-ok'}>
+                {backupStale
+                  ? `Последняя копия: ${new Date(props.lastBackup!).toLocaleDateString('ru-RU')} — рекомендуем сделать новую`
+                  : `Последняя копия: ${new Date(props.lastBackup!).toLocaleDateString('ru-RU')}`}
+              </small>
+            ) : (
+              <small class="backup-warn">Резервную копию ещё не делали — сделайте её перед важными изменениями</small>
+            )}
           </div>
           <div class="settings-actions">
             <button class="btn btn--soft btn--sm" type="button" onClick={props.onBackup}>

@@ -5,6 +5,13 @@ import { buildCharacteristicDocument } from './characteristic';
 import { packDocument } from './common';
 import { buildDiaryDocument } from './diary';
 
+export {
+  setHeaderLines,
+  getHeaderLines,
+  resetHeaderLines,
+  type HeaderLine,
+} from './common';
+
 export const DOC_KINDS: DocKind[] = ['assignment', 'diary', 'attestation', 'characteristic'];
 
 export const DOC_EXT: Record<DocKind, string> = {

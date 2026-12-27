@@ -230,7 +230,7 @@ function ScheduleEditor(props: { flow: Flow; items: ScheduleItem[]; onChange: (i
                   />
                 </td>
                 <td class="act">
-                  <button class="row-del" type="button" aria-label="Удалить пункт" onClick={() => onChange((s) => ({ diary: s.diary.filter((x) => x.id !== it.id) }))}>
+                  <button class="row-del" type="button" aria-label="Удалить пункт" onClick={() => onChange(items.filter((x) => x.id !== it.id))}>
                     <Icon name="trash" size={16} />
                   </button>
                 </td>

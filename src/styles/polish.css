@@ -126,6 +126,9 @@ table.ed td.grade select { width: 100%; }
 /* настройки: опасное действие */
 .settings-row--danger { border-top: 1px solid var(--line); }
 .settings-row--danger b { color: var(--clay); }
+/* настройки: напоминание о резервной копии */
+.settings-row .backup-warn { color: var(--clay); font-weight: 600; }
+.settings-row .backup-ok { color: var(--muted); }
 
 /* навигация по разделам: одна ровная строка с горизонтальной прокруткой */
 .page-nav {
@@ -649,3 +652,18 @@ table.tabyel-table { min-width: 1280px; table-layout: fixed; }
   .ai-form-grid .span-2 { grid-column: auto; }
   .landing-foot-actions { justify-content: flex-start; }
 }
+
+.wrap--wide { max-width: 1180px; }
+
+.org-preview {
+  margin: 12px 0 4px;
+  padding: 18px 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  text-align: center;
+  font-family: Georgia, serif;
+}
+.org-preview__line { font-size: 15px; line-height: 1.4; color: var(--ink); }
+.org-preview__line.is-small { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-bottom: 6px; }
+.org-preview + .ai-actions { margin-top: 12px; }

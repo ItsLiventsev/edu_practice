@@ -16074,15 +16074,27 @@ function P(content, o = {}) {
 function caption(text, size = 18) {
   return P([tr(text, { size })], { align: "center", before: 0, after: 40 });
 }
+var DEFAULT_HEADER = [
+  { text: "\u0414\u0415\u041F\u0410\u0420\u0422\u0410\u041C\u0415\u041D\u0422 \u041E\u0411\u0420\u0410\u0417\u041E\u0412\u0410\u041D\u0418\u042F \u0418 \u041D\u0410\u0423\u041A\u0418 \u0413\u041E\u0420\u041E\u0414\u0410 \u041C\u041E\u0421\u041A\u0412\u042B \u0413\u041E\u0421\u0423\u0414\u0410\u0420\u0421\u0422\u0412\u0415\u041D\u041D\u041E\u0415 \u0411\u042E\u0414\u0416\u0415\u0422\u041D\u041E\u0415 \u041F\u0420\u041E\u0424\u0415\u0421\u0421\u0418\u041E\u041D\u0410\u041B\u042C\u041D\u041E\u0415 \u041E\u0411\u0420\u0410\u0417\u041E\u0412\u0410\u0422\u0415\u041B\u042C\u041D\u041E\u0415 \u0423\u0427\u0420\u0415\u0416\u0414\u0415\u041D\u0418\u0415 \u0413\u041E\u0420\u041E\u0414\u0410 \u041C\u041E\u0421\u041A\u0412\u042B", size: 22 },
+  { text: "\xAB\u041A\u041E\u041B\u041B\u0415\u0414\u0416 \u0410\u0412\u0422\u041E\u041C\u0410\u0422\u0418\u0417\u0410\u0426\u0418\u0418 \u0418 \u0418\u041D\u0424\u041E\u0420\u041C\u0410\u0426\u0418\u041E\u041D\u041D\u042B\u0425", size: 28 },
+  { text: "\u0422\u0415\u0425\u041D\u041E\u041B\u041E\u0413\u0418\u0419 \u2116 20\xBB", size: 28 }
+];
+var headerOverride = null;
+function setHeaderLines(lines) {
+  const clean = Array.isArray(lines) ? lines.map((l) => ({ text: String(l?.text || "").trim(), size: l?.size })).filter((l) => l.text).slice(0, 3) : [];
+  headerOverride = clean.length ? clean : null;
+}
+function getHeaderLines() {
+  return (headerOverride || DEFAULT_HEADER).map((l) => ({ ...l }));
+}
+function resetHeaderLines() {
+  headerOverride = null;
+}
 function collegeHeader() {
-  return [
-    P(
-      [tr("\u0414\u0415\u041F\u0410\u0420\u0422\u0410\u041C\u0415\u041D\u0422 \u041E\u0411\u0420\u0410\u0417\u041E\u0412\u0410\u041D\u0418\u042F \u0418 \u041D\u0410\u0423\u041A\u0418 \u0413\u041E\u0420\u041E\u0414\u0410 \u041C\u041E\u0421\u041A\u0412\u042B \u0413\u041E\u0421\u0423\u0414\u0410\u0420\u0421\u0422\u0412\u0415\u041D\u041D\u041E\u0415 \u0411\u042E\u0414\u0416\u0415\u0422\u041D\u041E\u0415 \u041F\u0420\u041E\u0424\u0415\u0421\u0421\u0418\u041E\u041D\u0410\u041B\u042C\u041D\u041E\u0415 \u041E\u0411\u0420\u0410\u0417\u041E\u0412\u0410\u0422\u0415\u041B\u042C\u041D\u041E\u0415 \u0423\u0427\u0420\u0415\u0416\u0414\u0415\u041D\u0418\u0415 \u0413\u041E\u0420\u041E\u0414\u0410 \u041C\u041E\u0421\u041A\u0412\u042B", { size: 22 })],
-      { align: "center", indentLeft: 762, indentRight: 988 }
-    ),
-    P([tr("\xAB\u041A\u041E\u041B\u041B\u0415\u0414\u0416 \u0410\u0412\u0422\u041E\u041C\u0410\u0422\u0418\u0417\u0410\u0426\u0418\u0418 \u0418 \u0418\u041D\u0424\u041E\u0420\u041C\u0410\u0426\u0418\u041E\u041D\u041D\u042B\u0425", { size: 28 })], { align: "center" }),
-    P([tr("\u0422\u0415\u0425\u041D\u041E\u041B\u041E\u0413\u0418\u0419 \u2116 20\xBB", { size: 28 })], { align: "center", after: 60 })
-  ];
+  const lines = getHeaderLines();
+  return lines.map(
+    (l, i3) => P([tr(l.text, { size: l.size ?? 28 })], { align: "center", after: i3 === lines.length - 1 ? 60 : 0 })
+  );
 }
 var LINE = { style: "single", size: 4, color: "000000" };
 var NONE = { style: "none", size: 0, color: "FFFFFF" };
@@ -17564,6 +17576,7 @@ export {
   generateDocx,
   generateStudentDocs,
   getCompetenceSet,
+  getHeaderLines,
   gradeFromAverage,
   gradeHint,
   groupByOrg,
@@ -17598,10 +17611,12 @@ export {
   projectJson,
   readXlsxRows,
   readXlsxSheets,
+  resetHeaderLines,
   rowsToRosterText,
   safeFolderName,
   sanitizeSheetName,
   setCustomCompetenceSets,
+  setHeaderLines,
   shortFio,
   splitFio,
   studentAverage,

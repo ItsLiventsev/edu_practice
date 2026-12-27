@@ -158,21 +158,51 @@ export function fillField(widthTwips: number, size = 24, underline = true): stri
 }
 
 /** Шапка образовательной организации — как в образцах: три абзаца. */
+export interface HeaderLine {
+  text: string;
+  size?: number; // половина пункта; 28 = 14 pt
+}
+
+const DEFAULT_HEADER: HeaderLine[] = [
+  { text: 'ДЕПАРТАМЕНТ ОБРАЗОВАНИЯ И НАУКИ ГОРОДА МОСКВЫ ГОСУДАРСТВЕННОЕ БЮДЖЕТНОЕ ПРОФЕССИОНАЛЬНОЕ ОБРАЗОВАТЕЛЬНОЕ УЧРЕЖДЕНИЕ ГОРОДА МОСКВЫ', size: 22 },
+  { text: '«КОЛЛЕДЖ АВТОМАТИЗАЦИИ И ИНФОРМАЦИОННЫХ', size: 28 },
+  { text: 'ТЕХНОЛОГИЙ № 20»', size: 28 },
+];
+
+let headerOverride: HeaderLine[] | null = null;
+
+/** Устанавливает пользовательскую шапку организации (до 3 строк). Пустой список — стандартный макет. */
+export function setHeaderLines(lines: HeaderLine[] | null): void {
+  const clean = Array.isArray(lines)
+    ? lines
+        .map((l) => ({ text: String(l?.text || '').trim(), size: l?.size }))
+        .filter((l) => l.text)
+        .slice(0, 3)
+    : [];
+  headerOverride = clean.length ? clean : null;
+}
+
+/** Текущие строки шапки организации (по умолчанию — макет образца). */
+export function getHeaderLines(): HeaderLine[] {
+  return (headerOverride || DEFAULT_HEADER).map((l) => ({ ...l }));
+}
+
+/** Сбрасывает пользовательскую шапку в макет образца. */
+export function resetHeaderLines(): void {
+  headerOverride = null;
+}
+
 export function collegeHeader(): Paragraph[] {
-  return [
-    P(
-      [tr('ДЕПАРТАМЕНТ ОБРАЗОВАНИЯ И НАУКИ ГОРОДА МОСКВЫ ГОСУДАРСТВЕННОЕ БЮДЖЕТНОЕ ПРОФЕССИОНАЛЬНОЕ ОБРАЗОВАТЕЛЬНОЕ УЧРЕЖДЕНИЕ ГОРОДА МОСКВЫ', { size: 22 })],
-      { align: 'center', indentLeft: 762, indentRight: 988 },
-    ),
-    P([tr('«КОЛЛЕДЖ АВТОМАТИЗАЦИИ И ИНФОРМАЦИОННЫХ', { size: 28 })], { align: 'center' }),
-    P([tr('ТЕХНОЛОГИЙ № 20»', { size: 28 })], { align: 'center', after: 60 }),
-  ];
+  const lines = getHeaderLines();
+  return lines.map((l, i) =>
+    P([tr(l.text, { size: l.size ?? 28 })], { align: 'center', after: i === lines.length - 1 ? 60 : 0 }),
+  );
 }
 
 // ── таблицы ─────────────────────────────────────────────────────────────────
 
-const LINE = { style: 'single', size: 4, color: '000000' };
-const NONE = { style: 'none', size: 0, color: 'FFFFFF' };
+const LINE = { style: 'single' as const, size: 4, color: '000000' };
+const NONE = { style: 'none' as const, size: 0, color: 'FFFFFF' };
 
 export const TABLE_BORDERS = {
   top: LINE,

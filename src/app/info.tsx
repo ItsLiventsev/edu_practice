@@ -1,11 +1,20 @@
-﻿import type { ComponentChildren } from 'preact';
+import type { ComponentChildren } from 'preact';
 import { Icon } from './icons';
 
 export const SITE_URL = 'https://itsliventsev.github.io/';
 export const REPO_URL = 'https://github.com/ItsLiventsev/edu_practice';
 export const LEGAL_UPDATED = '27 декабря 2026 г.';
-export const APP_VERSION = '0.3.0';
+export const APP_VERSION = '0.4.0';
 export const CHANGELOG: { version: string; date: string; items: string[] }[] = [
+  {
+    version: '0.4.0',
+    date: '27.12.2026',
+    items: [
+      'Страница «Адаптация»: шапка организации (до трёх строк) настраивается в приложении и выводится в DOCX-документах.',
+      'Экспорт/импорт конфигурации шапки организации в формате organization-header (.json) — передача между колледжами.',
+      'Тестовая проверка roundtrip для шапки организации (setHeaderLines/resetHeaderLines).',
+    ],
+  },
   {
     version: '0.3.0',
     date: '27.12.2026',

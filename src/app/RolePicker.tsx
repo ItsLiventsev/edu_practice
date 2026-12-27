@@ -11,6 +11,7 @@ export function RolePicker(props: {
   onTerms: () => void;
   onHelp: () => void;
   onOpenRobots: () => void;
+  onOpenAdapt: () => void;
 }) {
   return (
     <div class="landing">
@@ -80,6 +81,10 @@ export function RolePicker(props: {
             <button class="btn btn--link" type="button" onClick={props.onOpenRobots}>
               Роботы и ИИ
               <Icon name="sparkle" size={16} />
+            </button>
+            <button class="btn btn--link" type="button" onClick={props.onOpenAdapt}>
+              Адаптация под свой колледж
+              <Icon name="settings" size={16} />
             </button>
             <button class="btn btn--link" type="button" onClick={props.onDemo}>
               Посмотреть на демо-потоке

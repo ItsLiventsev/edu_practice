@@ -551,3 +551,22 @@ test('Промпты для ИИ и примеры JSON (страница «Ро
     'Петрова Анна Сергеевна',
   ]);
 });
+
+test('Шапка организации: setHeaderLines/resetHeaderLines roundtrip', () => {
+  const before = core.getHeaderLines();
+  assert.ok(before.length >= 1);
+  core.setHeaderLines([{ text: 'Тестовый отдел', size: 22 }, { text: 'Тестовый колледж', size: 28 }]);
+  const custom = core.getHeaderLines();
+  assert.equal(custom.length, 2);
+  assert.equal(custom[0].text, 'Тестовый отдел');
+  assert.equal(custom[1].text, 'Тестовый колледж');
+  core.setHeaderLines([{ text: '' }, { text: '   ' }]);
+  const reverted = core.getHeaderLines();
+  assert.equal(reverted.length, before.length, 'Пустые строки должны откатить шапку к образцу');
+  core.setHeaderLines([{ text: 'Другой отдел' }, { text: 'Другой колледж' }, { text: 'Лишняя' }, { text: 'Ещё одна' }]);
+  const three = core.getHeaderLines();
+  assert.equal(three.length, 3, 'Не более трёх строк');
+  assert.deepEqual(three.map(l => l.text), ['Другой отдел', 'Другой колледж', 'Лишняя']);
+  core.resetHeaderLines();
+  assert.equal(core.getHeaderLines().length, before.length);
+});
