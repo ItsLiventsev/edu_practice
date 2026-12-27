@@ -144,6 +144,8 @@ export function App() {
     if (library === initialLibraryRef.current) return;
     setStatus('saving');
     const t = window.setTimeout(() => {
+      // пока не выбран вариант при конфликте вкладок, не перезаписываем данные другой вкладки
+      if (conflictLibRef.current) return;
       const ok = persistLibrary(library);
       setStatus(ok ? 'saved' : 'error');
       if (ok) dirtyRef.current = false;
@@ -172,6 +174,14 @@ export function App() {
     setToast({ text, kind, key: Date.now() });
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(null), kind === 'error' ? 5200 : 3000);
+  };
+
+  const keepMyVersion = () => {
+    conflictLibRef.current = null;
+    setModal(null);
+    const ok = persistLibrary(libRef.current);
+    setStatus(ok ? 'saved' : 'error');
+    if (ok) dirtyRef.current = false;
   };
 
   const applyUndo = () => {
@@ -1063,14 +1073,14 @@ export function App() {
       ) : null}
 
       {modal?.kind === 'external-change' ? (
-        <Modal title="Файлы изменены в другой вкладке" onClose={() => setModal(null)}>
+        <Modal title="Файлы изменены в другой вкладке" onClose={keepMyVersion}>
           <div class="modal-body">
             <p class="modal-text">
               В другой вкладке этого браузера библиотека уже обновилась. Загрузить новые данные (ваши последние правки в этой вкладке будут потеряны) или оставить текущие?
             </p>
           </div>
           <div class="modal-actions">
-            <button class="btn btn--ghost" type="button" onClick={() => { conflictLibRef.current = null; setModal(null); }}>Оставить мои</button>
+            <button class="btn btn--ghost" type="button" onClick={keepMyVersion}>Оставить мои</button>
             <button class="btn btn--accent" type="button" onClick={() => {
               const inc = conflictLibRef.current;
               conflictLibRef.current = null;
