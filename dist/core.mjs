@@ -1,6 +1,7 @@
 // formulyar: сгенерированный модуль ядра (npm run build:core)
 
 // src/core/types.ts
+var TAYBEL_MARKS = ["X", "V", "+", "-", "\u041D", "\u0411\u041B", "\u042D"];
 var PRACTICE_KINDS = ["\u0443\u0447\u0435\u0431\u043D\u0430\u044F", "\u043F\u0440\u043E\u0438\u0437\u0432\u043E\u0434\u0441\u0442\u0432\u0435\u043D\u043D\u0430\u044F", "\u043F\u0440\u0435\u0434\u0434\u0438\u043F\u043B\u043E\u043C\u043D\u0430\u044F"];
 var KIND_LABEL = {
   "\u0443\u0447\u0435\u0431\u043D\u0430\u044F": "\u0443\u0447\u0435\u0431\u043D\u0430\u044F",
@@ -518,14 +519,34 @@ function cloneSchedule(items, freshIds = true) {
     days: Number.isFinite(Number(s.days)) && Number(s.days) > 0 ? Number(s.days) : 1
   }));
 }
+function normalizeGradeLabel(value) {
+  return String(value ?? "").replace(/\(отл\)/g, "(\u043E\u0442\u043B.)").replace(/\(хор\)/g, "(\u0445\u043E\u0440.)").replace(/\(удовл\)/g, "(\u0443\u0434\u043E\u0432\u043B.)").replace(/\(неуд\)/g, "(\u043D\u0435\u0443\u0434.)");
+}
 function cloneDiary(items, freshIds = true) {
   return (items || []).map((d) => ({
     id: freshIds ? uid("d") : d.id || uid("d"),
     work: d.work || "",
     start: d.start || "",
     end: d.end || "",
-    grade: d.grade || ""
+    grade: normalizeGradeLabel(d.grade || "")
   }));
+}
+function normalizeTabyelMarks(raw) {
+  const out = {};
+  if (!raw || typeof raw !== "object") return out;
+  for (const [iso, val] of Object.entries(raw)) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) continue;
+    let s = String(val ?? "").trim().toUpperCase();
+    if (!s) {
+      out[iso] = "";
+      continue;
+    }
+    if (s === "\u0425") s = "X";
+    if (s === "H") s = "\u041D";
+    if (s === "BL") s = "\u0411\u041B";
+    if (TAYBEL_MARKS.includes(s)) out[iso] = s;
+  }
+  return out;
 }
 function cloneOrganization(org) {
   return {
@@ -588,7 +609,6 @@ function createStudent(flow, fio = "") {
     pkGrades: {},
     okGrades: {},
     characteristic: emptyCharacteristic(),
-    onReview: true,
     updatedAt: Date.now()
   };
 }
@@ -641,9 +661,10 @@ function normalizeStudent(raw, flow) {
     pkGrades: raw?.pkGrades && typeof raw.pkGrades === "object" ? { ...raw.pkGrades } : {},
     okGrades: raw?.okGrades && typeof raw.okGrades === "object" ? { ...raw.okGrades } : {},
     characteristic: { ...emptyCharacteristic(), ...raw?.characteristic || {} },
-    onReview: raw?.onReview !== void 0 ? !!raw.onReview : true,
+    tabyelMarks: normalizeTabyelMarks(raw?.tabyelMarks),
     updatedAt: num(raw?.updatedAt, Date.now())
   };
+  s.characteristic.grade = normalizeGradeLabel(s.characteristic.grade);
   if (s.characteristic.attendDays != null) {
     const n = Number(s.characteristic.attendDays);
     s.characteristic.attendDays = Number.isFinite(n) ? n : null;
@@ -10049,13 +10070,13 @@ var exfl = function(ex) {
   }
   return le;
 };
-var wzh = function(d, b, f, fn, u, c, ce, co) {
+var wzh = function(d, b, f, fn, u2, c, ce, co) {
   var fl3 = fn.length, ex = f.extra, col = co && co.length;
   var exl = exfl(ex);
   wbytes(d, b, ce != null ? 33639248 : 67324752), b += 4;
   if (ce != null) d[b++] = 20, d[b++] = f.os;
   d[b] = 20, b += 2;
-  d[b++] = f.flag << 1 | (c < 0 && 8), d[b++] = u && 8;
+  d[b++] = f.flag << 1 | (c < 0 && 8), d[b++] = u2 && 8;
   d[b++] = f.compression & 255, d[b++] = f.compression >> 8;
   var dt = new Date(f.mtime == null ? Date.now() : f.mtime), y = dt.getFullYear() - 1980;
   if (y < 0 || y > 119) err(10);
@@ -11642,12 +11663,12 @@ var Stream = class extends import_events.EventEmitter {
 };
 function asyncGeneratorStep(n, t, e, r, o, a, c) {
   try {
-    var i3 = n[a](c), u = i3.value;
+    var i3 = n[a](c), u2 = i3.value;
   } catch (n2) {
     e(n2);
     return;
   }
-  i3.done ? t(u) : Promise.resolve(u).then(r, o);
+  i3.done ? t(u2) : Promise.resolve(u2).then(r, o);
 }
 function _asyncToGenerator(n) {
   return function() {
@@ -14318,9 +14339,80 @@ var FONT = "Times New Roman";
 var PAGE = { width: 11910, height: 16840 };
 var MARGIN = { top: 1e3, right: 850, bottom: 900, left: 1300, header: 0, footer: 652 };
 var CONTENT_W = PAGE.width - MARGIN.left - MARGIN.right;
+var NBSP = "\xA0";
+function oneLineFio(fio) {
+  return (fio || "").trim().replace(/\s+/g, " ").replace(/ /g, NBSP);
+}
+var CYR_EM = {
+  \u0430: 0.44,
+  \u0431: 0.5,
+  \u0432: 0.48,
+  \u0433: 0.42,
+  \u0434: 0.5,
+  \u0435: 0.44,
+  \u0451: 0.44,
+  \u0436: 0.72,
+  \u0437: 0.44,
+  \u0438: 0.5,
+  \u0439: 0.5,
+  \u043A: 0.46,
+  \u043B: 0.5,
+  \u043C: 0.68,
+  \u043D: 0.5,
+  \u043E: 0.5,
+  \u043F: 0.5,
+  \u0440: 0.48,
+  \u0441: 0.44,
+  \u0442: 0.42,
+  \u0443: 0.5,
+  \u0444: 0.58,
+  \u0445: 0.5,
+  \u0446: 0.44,
+  \u0447: 0.46,
+  \u0448: 0.72,
+  \u0449: 0.74,
+  \u044A: 0.5,
+  \u044B: 0.56,
+  \u044C: 0.42,
+  \u044D: 0.5,
+  \u044E: 0.68,
+  \u044F: 0.46
+};
+function charEm(ch) {
+  if (ch === " " || ch === NBSP) return 0.25;
+  if (ch === "_") return 0.5;
+  if (ch === "\u2014") return 1;
+  if (ch === "\u2013") return 0.5;
+  if (/[0-9]/.test(ch)) return 0.5;
+  const low = ch.toLowerCase();
+  const cyr = CYR_EM[low];
+  if (cyr != null) return ch === low ? cyr : cyr * 1.22;
+  if (/[a-z]/.test(low)) return ch === low ? 0.5 : 0.66;
+  if (ch === "!" || ch === "?") return 0.33;
+  if (".,:;|".includes(ch)) return 0.25;
+  if ('()\xAB\xBB"`'.includes(ch)) return 0.4;
+  if (ch === "-") return 0.33;
+  return 0.5;
+}
+function textWidthTwips(text, sizeHpt = 24) {
+  let em = 0;
+  for (const ch of String(text ?? "")) em += charEm(ch);
+  return Math.round(em * (sizeHpt / 2) * 20);
+}
+function underscoreWidthTwips(sizeHpt = 24) {
+  return sizeHpt / 2 * 20 * 0.5;
+}
+function fitUnderscores(widthTwips, sizeHpt = 24, ideal) {
+  const safe = Math.max(0, widthTwips * 0.95 - 40);
+  const can = Math.max(0, Math.floor(safe / underscoreWidthTwips(sizeHpt)));
+  const n = ideal != null ? Math.min(ideal, can) : can;
+  return "_".repeat(Math.max(0, n));
+}
 function tr(text, o = {}) {
+  const raw = String(text ?? "");
+  const value = o.noWrap ? raw.replace(/\s+/g, NBSP) : raw;
   return new TextRun({
-    text: text ?? "",
+    text: value,
     font: FONT,
     size: o.size ?? 24,
     bold: !!o.bold,
@@ -14388,7 +14480,12 @@ function tc(width, paras, o = {}) {
     width: { size: width, type: "dxa" },
     children,
     verticalAlign: o.valign === "center" ? "center" : "top",
-    margins: { top: 60, bottom: 60, left: 90, right: 90 }
+    margins: {
+      top: o.margins?.top ?? 60,
+      bottom: o.margins?.bottom ?? 60,
+      left: o.margins?.left ?? 90,
+      right: o.margins?.right ?? 90
+    }
   });
 }
 function row(cells, o = {}) {
@@ -14448,9 +14545,19 @@ async function packDocument(doc) {
   const buf = await Packer.toBuffer(doc);
   return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength).slice();
 }
-function signatureLine(label, name, size = 24, before = 160) {
-  const shown = (name || "").trim() || "____________________";
-  return P([tr(`${label} ________________ /${shown}/`, { size })], { before, keepLines: true });
+function signatureLine(label, name, size = 24, before = 160, available = CONTENT_W) {
+  const shown = (name || "").trim() ? oneLineFio(name) : "";
+  const nameRendered = shown || "_".repeat(Math.max(8, Math.floor(available * 0.2 / underscoreWidthTwips(size))));
+  const fixedW = textWidthTwips(`${label} `, size) + textWidthTwips(`/${nameRendered}/`, size) + 120;
+  const blanks = fitUnderscores(available - Math.min(fixedW, available - 1), size, 16) || "_".repeat(6);
+  const runs = [
+    tr(`${label} `, { size }),
+    tr(blanks, { size, noWrap: true }),
+    tr("/", { size, noWrap: true }),
+    tr(nameRendered, { size, noWrap: true }),
+    tr("/", { size, noWrap: true })
+  ];
+  return P(runs, { before, keepLines: true });
 }
 function choiceParagraph(before, options, o = {}) {
   const runs = [tr(before, { size: o.size ?? 24 })];
@@ -14460,9 +14567,6 @@ function choiceParagraph(before, options, o = {}) {
   });
   return P(runs, o);
 }
-function reviewNote(text = "\u0417\u0430\u043F\u043E\u043B\u043D\u0435\u043D\u043E \u0441\u0442\u0443\u0434\u0435\u043D\u0442\u043E\u043C \u2014 \u043D\u0430 \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0443 \u0440\u0443\u043A\u043E\u0432\u043E\u0434\u0438\u0442\u0435\u043B\u044E \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438.") {
-  return P([tr(text, { size: 18, italics: true })], { before: 200 });
-}
 
 // src/core/docx/assignment.ts
 var MARGIN_ASSIGN = { top: 709, right: 221, bottom: 919, left: 1298, header: 0, footer: 652 };
@@ -14470,28 +14574,42 @@ var SIZE_FIELD = 28;
 var SIZE_TABLE = 24;
 var SIZE_CAPTION = 16;
 var SIZE_SIGN = 24;
-function underscoresFor(value, total = 67, min = 10) {
-  return "_".repeat(Math.max(min, total - value.trim().length));
+var VALUE_COL = 8542;
+var VALUE_AVAIL = VALUE_COL - 180;
+var NUM_COL = 766;
+var PAGE_TEXT_W = 11910 - 221 - 1298;
+function underlinesFor(value, size, available) {
+  const text = value.trim();
+  if (text) return "_".repeat(Math.max(8, Math.floor(available / 8.4) - text.length));
+  return "_".repeat(Math.max(10, Math.floor(available * 0.8 / 8.4)));
 }
-function blankLine(len = 40) {
-  return "_".repeat(len);
+function u(text, size = SIZE_FIELD) {
+  return tr(text.trim(), { size, underline: true });
+}
+function fieldLine(label, value, opts = {}) {
+  const size = opts.size ?? SIZE_FIELD;
+  const avail = opts.available ?? VALUE_AVAIL;
+  const shown = value.trim();
+  const runs = shown ? [tr(label, { size }), u(shown, size)] : [tr(label, { size }), tr(underlinesFor("", size, avail * 0.6), { size, underline: true, noWrap: true })];
+  return P(runs, { align: opts.align, before: opts.before, keepNext: opts.keepNext, indentLeft: opts.indentLeft });
 }
 function buildAssignmentDocument(ctx) {
   const { flow, student } = ctx;
-  const fullName = student.fio.trim();
+  const fullName = student.fio.trim().replace(/\s+/g, " ");
   const orgName = student.organization.name.trim();
   const kind = flow.kind;
   const num2 = (n) => P([tr(n, { size: SIZE_FIELD })], { indentLeft: 200 });
   const rows = [];
+  const fioText = fullName || "_".repeat(15);
+  const fioLen = fioText.length;
+  const tailCount = Math.max(6, Math.floor(VALUE_AVAIL / 8.4) - Math.ceil(fioLen * 1.15) - 2);
   rows.push(
     row(
       [
-        tc(766, [num2("1.")]),
-        tc(8542, [
-          P([
-            tr(fullName || blankLine(40), { size: SIZE_FIELD, underline: true }),
-            tr(underscoresFor(fullName), { size: SIZE_TABLE })
-          ])
+        tc(NUM_COL, [num2("1.")]),
+        tc(VALUE_COL, [
+          P([tr(fioText, { size: SIZE_FIELD, underline: true, noWrap: true })], { keepNext: true, keepLines: true }),
+          P([tr("_".repeat(tailCount), { size: SIZE_TABLE, noWrap: true })], { keepLines: true })
         ])
       ],
       { height: 319 }
@@ -14500,8 +14618,8 @@ function buildAssignmentDocument(ctx) {
   rows.push(
     row(
       [
-        tc(766, [P([tr("")])]),
-        tc(8542, [P([tr("(\u0424\u0418\u041E \u043E\u0431\u0443\u0447\u0430\u044E\u0449\u0435\u0433\u043E\u0441\u044F)", { size: SIZE_CAPTION })], { align: "center" })])
+        tc(NUM_COL, [P([tr("")])]),
+        tc(VALUE_COL, [P([tr("(\u0424\u0418\u041E \u043E\u0431\u0443\u0447\u0430\u044E\u0449\u0435\u0433\u043E\u0441\u044F)", { size: SIZE_CAPTION })], { align: "center" })])
       ],
       { height: 191 }
     )
@@ -14509,15 +14627,15 @@ function buildAssignmentDocument(ctx) {
   rows.push(
     row(
       [
-        tc(766, [num2("2.")]),
-        tc(8542, [
+        tc(NUM_COL, [num2("2.")]),
+        tc(VALUE_COL, [
           P([
             tr("\u0413\u0440\u0443\u043F\u043F\u0430 ", { size: SIZE_FIELD }),
-            tr(flow.group.trim() || "__________", { size: SIZE_FIELD, underline: true }),
+            tr(flow.group.trim() || "__________", { size: SIZE_FIELD, underline: true, noWrap: true }),
             tr(" \u041A\u0443\u0440\u0441 ", { size: SIZE_FIELD }),
-            tr(flow.course.trim() || "____", { size: SIZE_FIELD, underline: true }),
+            tr(flow.course.trim() || "____", { size: SIZE_FIELD, underline: true, noWrap: true }),
             tr(" ", { size: SIZE_FIELD })
-          ])
+          ], { keepLines: true })
         ])
       ],
       { height: 321 }
@@ -14527,13 +14645,8 @@ function buildAssignmentDocument(ctx) {
   rows.push(
     row(
       [
-        tc(766, [num2("3.")]),
-        tc(8542, [
-          P([
-            tr("\u0421\u043F\u0435\u0446\u0438\u0430\u043B\u044C\u043D\u043E\u0441\u0442\u044C/\u043F\u0440\u043E\u0444\u0435\u0441\u0441\u0438\u044F ", { size: SIZE_FIELD }),
-            tr(specVal || blankLine(50), { size: SIZE_FIELD, underline: true })
-          ])
-        ])
+        tc(NUM_COL, [num2("3.")]),
+        tc(VALUE_COL, [fieldLine("\u0421\u043F\u0435\u0446\u0438\u0430\u043B\u044C\u043D\u043E\u0441\u0442\u044C/\u043F\u0440\u043E\u0444\u0435\u0441\u0441\u0438\u044F ", specVal)])
       ],
       { height: 321 }
     )
@@ -14541,27 +14654,21 @@ function buildAssignmentDocument(ctx) {
   rows.push(
     row(
       [
-        tc(766, [num2("4.")]),
-        tc(8542, [
-          P([tr("\u041C\u0435\u0441\u0442\u043E \u043F\u0440\u043E\u0445\u043E\u0436\u0434\u0435\u043D\u0438\u044F \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438 (\u043E\u0431\u0440\u0430\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044C\u043D\u0430\u044F \u043E\u0440\u0433\u0430\u043D\u0438\u0437\u0430\u0446\u0438\u044F/", { size: SIZE_FIELD })]),
-          P([
-            tr("\u041E\u0440\u0433\u0430\u043D\u0438\u0437\u0430\u0446\u0438\u044F) ", { size: SIZE_FIELD }),
-            tr(orgName || blankLine(45), { size: SIZE_FIELD, underline: true }),
-            tr(" ", { size: SIZE_FIELD })
-          ])
+        tc(NUM_COL, [num2("4.")]),
+        tc(VALUE_COL, [
+          P([tr("\u041C\u0435\u0441\u0442\u043E \u043F\u0440\u043E\u0445\u043E\u0436\u0434\u0435\u043D\u0438\u044F \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438 (\u043E\u0431\u0440\u0430\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044C\u043D\u0430\u044F \u043E\u0440\u0433\u0430\u043D\u0438\u0437\u0430\u0446\u0438\u044F/", { size: SIZE_FIELD })], { keepNext: true }),
+          fieldLine("\u041E\u0440\u0433\u0430\u043D\u0438\u0437\u0430\u0446\u0438\u044F) ", orgName, { before: 0 })
         ])
       ],
       { height: 643 }
     )
   );
-  rows.push(
-    row([tc(766, [P([tr("")])]), tc(8542, [P([tr("")])])], { height: 308 })
-  );
+  rows.push(row([tc(NUM_COL, [P([tr("")])]), tc(VALUE_COL, [P([tr("")])])], { height: 308 }));
   rows.push(
     row(
       [
-        tc(766, [num2("5.")]),
-        tc(8542, [
+        tc(NUM_COL, [num2("5.")]),
+        tc(VALUE_COL, [
           P(
             [
               tr("\u0412\u0438\u0434 \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438 (", { size: SIZE_FIELD }),
@@ -14582,16 +14689,8 @@ function buildAssignmentDocument(ctx) {
   rows.push(
     row(
       [
-        tc(766, [num2("6.")]),
-        tc(8542, [
-          P(
-            [
-              tr("\u041D\u0430\u0438\u043C\u0435\u043D\u043E\u0432\u0430\u043D\u0438\u0435 \u043F\u0440\u043E\u0444\u0435\u0441\u0441\u0438\u043E\u043D\u0430\u043B\u044C\u043D\u043E\u0433\u043E \u043C\u043E\u0434\u0443\u043B\u044F ", { size: SIZE_FIELD }),
-              tr(pmVal || blankLine(50), { size: SIZE_FIELD, underline: true })
-            ],
-            { align: "both" }
-          )
-        ])
+        tc(NUM_COL, [num2("6.")]),
+        tc(VALUE_COL, [fieldLine("\u041D\u0430\u0438\u043C\u0435\u043D\u043E\u0432\u0430\u043D\u0438\u0435 \u043F\u0440\u043E\u0444\u0435\u0441\u0441\u0438\u043E\u043D\u0430\u043B\u044C\u043D\u043E\u0433\u043E \u043C\u043E\u0434\u0443\u043B\u044F ", pmVal, { align: "both" })])
       ],
       { height: 321 }
     )
@@ -14599,16 +14698,8 @@ function buildAssignmentDocument(ctx) {
   rows.push(
     row(
       [
-        tc(766, [num2("7.")]),
-        tc(8542, [
-          P(
-            [
-              tr("\u0422\u0435\u043C\u0430 \u0438\u043D\u0434\u0438\u0432\u0438\u0434\u0443\u0430\u043B\u044C\u043D\u043E\u0433\u043E \u0437\u0430\u0434\u0430\u043D\u0438\u044F: ", { size: SIZE_FIELD }),
-              tr(student.topic.trim() || blankLine(70), { size: SIZE_FIELD, underline: true })
-            ],
-            { align: "both" }
-          )
-        ])
+        tc(NUM_COL, [num2("7.")]),
+        tc(VALUE_COL, [fieldLine("\u0422\u0435\u043C\u0430 \u0438\u043D\u0434\u0438\u0432\u0438\u0434\u0443\u0430\u043B\u044C\u043D\u043E\u0433\u043E \u0437\u0430\u0434\u0430\u043D\u0438\u044F: ", student.topic, { align: "both" })])
       ],
       { height: 628 }
     )
@@ -14616,16 +14707,8 @@ function buildAssignmentDocument(ctx) {
   rows.push(
     row(
       [
-        tc(766, [num2("8.")]),
-        tc(8542, [
-          P(
-            [
-              tr("\u041A\u0440\u0430\u0442\u043A\u043E\u0435 \u0441\u043E\u0434\u0435\u0440\u0436\u0430\u043D\u0438\u0435: ", { size: SIZE_FIELD }),
-              tr(student.summary.trim() || blankLine(70), { size: SIZE_FIELD, underline: true })
-            ],
-            { align: "both" }
-          )
-        ])
+        tc(NUM_COL, [num2("8.")]),
+        tc(VALUE_COL, [fieldLine("\u041A\u0440\u0430\u0442\u043A\u043E\u0435 \u0441\u043E\u0434\u0435\u0440\u0436\u0430\u043D\u0438\u0435: ", student.summary, { align: "both" })])
       ],
       { height: 952 }
     )
@@ -14633,16 +14716,8 @@ function buildAssignmentDocument(ctx) {
   rows.push(
     row(
       [
-        tc(766, [num2("9.")]),
-        tc(8542, [
-          P([
-            tr("\u041F\u0435\u0440\u0438\u043E\u0434 \u043F\u0440\u043E\u0432\u0435\u0434\u0435\u043D\u0438\u044F \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438 ", { size: SIZE_FIELD }),
-            tr(periodDot(flow.periodFrom, flow.periodTo) || "\u0441 ____________ \u043F\u043E ____________", {
-              size: SIZE_FIELD,
-              underline: true
-            })
-          ])
-        ])
+        tc(NUM_COL, [num2("9.")]),
+        tc(VALUE_COL, [fieldLine("\u041F\u0435\u0440\u0438\u043E\u0434 \u043F\u0440\u043E\u0432\u0435\u0434\u0435\u043D\u0438\u044F \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438 ", periodDot(flow.periodFrom, flow.periodTo))])
       ],
       { height: 319 }
     )
@@ -14650,13 +14725,8 @@ function buildAssignmentDocument(ctx) {
   rows.push(
     row(
       [
-        tc(766, [num2("10.")]),
-        tc(8542, [
-          P([
-            tr("\u041E\u0431\u044A\u0435\u043C \u0447\u0430\u0441\u043E\u0432 \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438 ", { size: SIZE_FIELD }),
-            tr(`${flow.hours || "____"} \u0447\u0430\u0441\u043E\u0432`, { size: SIZE_FIELD, underline: true })
-          ])
-        ])
+        tc(NUM_COL, [num2("10.")]),
+        tc(VALUE_COL, [fieldLine("\u041E\u0431\u044A\u0435\u043C \u0447\u0430\u0441\u043E\u0432 \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438 ", `${flow.hours || "____"} \u0447\u0430\u0441\u043E\u0432`)])
       ],
       { height: 321 }
     )
@@ -14664,13 +14734,13 @@ function buildAssignmentDocument(ctx) {
   rows.push(
     row(
       [
-        tc(766, [num2("11.")]),
-        tc(8542, [P([tr("\u041A\u0430\u043B\u0435\u043D\u0434\u0430\u0440\u043D\u044B\u0439 \u043F\u043B\u0430\u043D \u043F\u0440\u043E\u0432\u0435\u0434\u0435\u043D\u0438\u044F \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438", { size: SIZE_FIELD })])])
+        tc(NUM_COL, [num2("11.")]),
+        tc(VALUE_COL, [P([tr("\u041A\u0430\u043B\u0435\u043D\u0434\u0430\u0440\u043D\u044B\u0439 \u043F\u043B\u0430\u043D \u043F\u0440\u043E\u0432\u0435\u0434\u0435\u043D\u0438\u044F \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438", { size: SIZE_FIELD })])])
       ],
       { height: 316 }
     )
   );
-  const mainTable = table([766, 8542], rows, { borders: false, align: "left" });
+  const mainTable = table([NUM_COL, VALUE_COL], rows, { borders: false, align: "left" });
   const planCols = [554, 5975, 2552];
   const planRows = [
     row(
@@ -14697,34 +14767,30 @@ function buildAssignmentDocument(ctx) {
     );
   });
   const planTable = table(planCols, planRows, { borders: true, align: "left", indent: 412 });
+  const SIGN_W = PAGE_TEXT_W - 402 - 200;
+  const LONG_LINE = "_".repeat(Math.floor((PAGE_TEXT_W - 402) / 8.4) - 1);
+  const fioInline = P(
+    [
+      tr("\u041E\u0431\u0443\u0447\u0430\u044E\u0449\u0438\u0439\u0441\u044F ", { size: SIZE_SIGN }),
+      tr(fullName || "_".repeat(20), { size: SIZE_SIGN, underline: true, noWrap: true }),
+      tr(" ", { size: SIZE_SIGN }),
+      tr("_".repeat(Math.max(8, Math.floor((SIGN_W - fullName.length * 8.4 - 14 * 8.4) / 8.4))), {
+        size: SIZE_SIGN,
+        noWrap: true
+      })
+    ],
+    { before: 100, indentLeft: 402, keepNext: true, keepLines: true }
+  );
   const signChildren = [
-    P([tr("\u0421 \u043F\u0440\u043E\u0433\u0440\u0430\u043C\u043C\u043E\u0439 \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438 \u043E\u0437\u043D\u0430\u043A\u043E\u043C\u043B\u0435\u043D:", { size: SIZE_SIGN })], {
-      before: 200,
-      indentLeft: 402,
-      keepNext: true
-    }),
-    P(
-      [
-        tr("\u041E\u0431\u0443\u0447\u0430\u044E\u0449\u0438\u0439\u0441\u044F ", { size: SIZE_SIGN }),
-        tr(fullName || "____________________", { size: SIZE_SIGN, underline: true }),
-        tr(`  ${"_".repeat(22)}`, { size: SIZE_SIGN })
-      ],
-      { before: 100, indentLeft: 402, keepNext: true }
-    ),
-    P(
-      [
-        tr("\u0424\u0418\u041E", { size: 20 }),
-        tr(" ".repeat(46), { size: 20 }),
-        tr("\u043F\u043E\u0434\u043F\u0438\u0441\u044C", { size: 20 })
-      ],
-      { indentLeft: 2300 }
-    ),
+    P([tr("\u0421 \u043F\u0440\u043E\u0433\u0440\u0430\u043C\u043C\u043E\u0439 \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438 \u043E\u0437\u043D\u0430\u043A\u043E\u043C\u043B\u0435\u043D:", { size: SIZE_SIGN })], { before: 200, indentLeft: 402, keepNext: true }),
+    fioInline,
+    P([tr("\u0424\u0418\u041E", { size: 20 }), tr(" ".repeat(46), { size: 20 }), tr("\u043F\u043E\u0434\u043F\u0438\u0441\u044C", { size: 20 })], { indentLeft: 2300 }),
     P(
       [
         tr("\u0414\u0430\u0442\u0430 \u0441\u0434\u0430\u0447\u0438 \u043E\u0442\u0447\u0435\u0442\u0430 \u043F\u043E \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0435 ", { size: SIZE_SIGN }),
-        tr(fmtLong(flow.periodTo) || "\xAB____\xBB ______________ 20___ \u0433.", { size: SIZE_SIGN, underline: true })
+        tr(fmtLong(flow.periodTo) || "\xAB____\xBB ______________ 20___ \u0433.", { size: SIZE_SIGN, underline: true, noWrap: true })
       ],
-      { before: 140, indentLeft: 402 }
+      { before: 140, indentLeft: 402, keepLines: true }
     ),
     P(
       [
@@ -14732,32 +14798,31 @@ function buildAssignmentDocument(ctx) {
         tr("\u0432\u044B\u043F\u043E\u043B\u043D\u0435\u043D\u043E", { size: SIZE_SIGN, underline: true }),
         tr(" / \u043D\u0435 \u0432\u044B\u043F\u043E\u043B\u043D\u0435\u043D\u043E", { size: SIZE_SIGN })
       ],
-      { before: 100, indentLeft: 402 }
+      { before: 100, indentLeft: 402, keepLines: true }
     ),
-    P([tr("\u0417\u0430\u043C\u0435\u0447\u0430\u043D\u0438\u044F \u0438 \u043F\u0440\u0435\u0434\u043B\u043E\u0436\u0435\u043D\u0438\u044F \u0440\u0443\u043A\u043E\u0432\u043E\u0434\u0438\u0442\u0435\u043B\u044F \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438:", { size: SIZE_SIGN })], {
-      before: 160,
-      indentLeft: 402,
-      keepNext: true
-    }),
-    P([tr("_".repeat(94), { size: SIZE_SIGN })], { before: 100, indentLeft: 402 }),
-    P([tr("_".repeat(94), { size: SIZE_SIGN })], { before: 40, indentLeft: 402 }),
+    P([tr("\u0417\u0430\u043C\u0435\u0447\u0430\u043D\u0438\u044F \u0438 \u043F\u0440\u0435\u0434\u043B\u043E\u0436\u0435\u043D\u0438\u044F \u0440\u0443\u043A\u043E\u0432\u043E\u0434\u0438\u0442\u0435\u043B\u044F \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438:", { size: SIZE_SIGN })], { before: 160, indentLeft: 402, keepNext: true }),
+    // две линии для замечаний — цельные, не рвутся на следующую строку
+    P([tr(LONG_LINE, { size: SIZE_SIGN, noWrap: true })], { before: 100, indentLeft: 402, keepLines: true }),
+    P([tr(LONG_LINE, { size: SIZE_SIGN, noWrap: true })], { before: 40, indentLeft: 402, keepLines: true }),
     P(
       [
-        tr(
-          `\u0420\u0443\u043A\u043E\u0432\u043E\u0434\u0438\u0442\u0435\u043B\u044C \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438 \u043E\u0442 \u0413\u0411\u041F\u041E\u0423 \u041A\u0410\u0418\u0422 \u2116 20 ________________ /${flow.collegeSupervisor.trim() || "________________"}/`,
-          { size: SIZE_SIGN }
-        )
+        tr("\u0420\u0443\u043A\u043E\u0432\u043E\u0434\u0438\u0442\u0435\u043B\u044C \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438 \u043E\u0442 \u0413\u0411\u041F\u041E\u0423 \u041A\u0410\u0418\u0422 \u2116 20 ", { size: SIZE_SIGN }),
+        tr("______________", { size: SIZE_SIGN, underline: true, noWrap: true }),
+        tr(" /", { size: SIZE_SIGN, noWrap: true }),
+        tr(flow.collegeSupervisor.trim() || "________________", { size: SIZE_SIGN, noWrap: true }),
+        tr("/", { size: SIZE_SIGN, noWrap: true })
       ],
-      { before: 160, indentLeft: 402 }
+      { before: 160, indentLeft: 402, keepLines: true }
     ),
     P(
       [
-        tr(
-          `\u0420\u0443\u043A\u043E\u0432\u043E\u0434\u0438\u0442\u0435\u043B\u044C \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438 \u043E\u0442 \u041E\u0440\u0433\u0430\u043D\u0438\u0437\u0430\u0446\u0438\u0438 ________________ /${student.organization.supervisor.trim() || "________________"}/`,
-          { size: SIZE_SIGN }
-        )
+        tr("\u0420\u0443\u043A\u043E\u0432\u043E\u0434\u0438\u0442\u0435\u043B\u044C \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438 \u043E\u0442 \u041E\u0440\u0433\u0430\u043D\u0438\u0437\u0430\u0446\u0438\u0438 ", { size: SIZE_SIGN }),
+        tr("______________", { size: SIZE_SIGN, underline: true, noWrap: true }),
+        tr(" /", { size: SIZE_SIGN, noWrap: true }),
+        tr(student.organization.supervisor.trim() || "________________", { size: SIZE_SIGN, noWrap: true }),
+        tr("/", { size: SIZE_SIGN, noWrap: true })
       ],
-      { before: 80, indentLeft: 402 }
+      { before: 80, indentLeft: 402, keepLines: true }
     )
   ];
   const children = [
@@ -14855,7 +14920,7 @@ function buildAttestationDocument(ctx) {
       [tr(`\u0410\u0422\u0422\u0415\u0421\u0422\u0410\u0426\u0418\u041E\u041D\u041D\u042B\u0419 \u041B\u0418\u0421\u0422 \u041F\u041E \u041F\u0420\u0410\u041A\u0422\u0418\u0427\u0415\u0421\u041A\u041E\u0419 \u041F\u041E\u0414\u0413\u041E\u0422\u041E\u0412\u041A\u0415 \u0412 \u041F\u0420\u041E\u0424\u0418\u041B\u042C\u041D\u041E\u0419 \u041E\u0420\u0413\u0410\u041D\u0418\u0417\u0410\u0426\u0418\u0418 (${kindForTitle(flow.kind)})`, { size: 24, bold: true })],
       { align: "center", before: 140, after: 140 }
     ),
-    P([tr(`${student.fio || "________________________________"}`, { size: 24 })], { before: 80 }),
+    P([tr(student.fio?.trim() ? oneLineFio(student.fio) : "________________________________", { size: 24, noWrap: !!student.fio?.trim() })], { before: 80, keepLines: true }),
     P([tr(`\u043E\u0431\u0443\u0447\u0430\u044E\u0449\u0438\u0439\u0441\u044F \u043F\u043E \u0441\u043F\u0435\u0446\u0438\u0430\u043B\u044C\u043D\u043E\u0441\u0442\u0438/\u043F\u0440\u043E\u0444\u0435\u0441\u0441\u0438\u0438 ${flow.specialtyCode} ${flow.specialtyName}`, { size: 24 })], { before: 60 }),
     P(
       [tr(`\u0432 \u043E\u0431\u044A\u0435\u043C\u0435 ${flow.hours} \u0447\u0430\u0441. ${periodLong(flow.periodFrom, flow.periodTo)}.`, { size: 24 })],
@@ -14870,7 +14935,6 @@ function buildAttestationDocument(ctx) {
     signatureLine("\u0420\u0443\u043A\u043E\u0432\u043E\u0434\u0438\u0442\u0435\u043B\u044C \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438 \u043E\u0442 \u0413\u0411\u041F\u041E\u0423 \u041A\u0410\u0418\u0422 \u2116 20", flow.collegeSupervisor, 24, 240),
     signatureLine("\u0420\u0443\u043A\u043E\u0432\u043E\u0434\u0438\u0442\u0435\u043B\u044C \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438 \u043E\u0442 \u041E\u0440\u0433\u0430\u043D\u0438\u0437\u0430\u0446\u0438\u0438", student.organization.supervisor)
   ];
-  if (ctx.role === "student" && student.onReview) children.push(reviewNote());
   return newDocument([{ children }], `\u0410\u0442\u0442\u0435\u0441\u0442\u0430\u0446\u0438\u043E\u043D\u043D\u044B\u0439 \u043B\u0438\u0441\u0442 \u2014 ${student.fio}`);
 }
 
@@ -14895,11 +14959,11 @@ function buildCharacteristicDocument(ctx) {
     incentiveRuns.push(tr("\u041D\u0415 \u0418\u041C\u0415\u0415\u0422", { size: 24, underline: true }));
   }
   const specialLines = (ch.special || "").split(/\r?\n/).map((x3) => x3.trim()).filter(Boolean);
-  const specialParas = specialLines.length ? specialLines.map((line) => P([tr(line, { size: 24 })], { align: "both", firstLine: 567, before: 60 })) : [P([tr("________________________________________________________________________________", { size: 24 })], { before: 80 })];
+  const specialParas = specialLines.length ? specialLines.map((line) => P([tr(line, { size: 24 })], { align: "both", firstLine: 567, before: 60 })) : [P([tr(fitUnderscores(CONTENT_W, 24, 78), { size: 24, noWrap: true })], { before: 80, keepLines: true })];
   const children = [
     ...collegeHeader(),
     P([tr("\u0425\u0410\u0420\u0410\u041A\u0422\u0415\u0420\u0418\u0421\u0422\u0418\u041A\u0410", { size: 28, bold: true })], { align: "center", before: 260, after: 160 }),
-    P([tr(student.fio || "________________________________", { size: 24 })], { before: 80, keepNext: true }),
+    P([tr(student.fio?.trim() ? oneLineFio(student.fio) : "________________________________", { size: 24, noWrap: !!student.fio?.trim() })], { before: 80, keepNext: true, keepLines: true }),
     P(
       [tr(`${verb} ${kindAccusative(flow.kind)} \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0443 \u0432 ${org.name || "________________________________"}, ${org.position || "\u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0430\u043D\u0442"}`, { size: 24 })],
       { before: 100, keepNext: true }
@@ -14927,10 +14991,17 @@ function buildCharacteristicDocument(ctx) {
     P([tr("\u041E\u0441\u043E\u0431\u044B\u0435 \u043F\u043E\u043A\u0430\u0437\u0430\u0442\u0435\u043B\u0438 \u0438 \u0445\u0430\u0440\u0430\u043A\u0442\u0435\u0440\u0438\u0441\u0442\u0438\u043A\u0438:", { size: 24 })], { before: 160, keepNext: true }),
     ...specialParas,
     P([tr(`\u0420\u0443\u043A\u043E\u0432\u043E\u0434\u0438\u0442\u0435\u043B\u044C ${kindGenitive(flow.kind)} \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438 \u043E\u0442 \u041E\u0440\u0433\u0430\u043D\u0438\u0437\u0430\u0446\u0438\u0438`, { size: 24 })], { before: 300, keepNext: true }),
-    P([tr(`________________ / ${org.supervisor || "________________"}/`, { size: 24 })], { before: 160, keepNext: true }),
+    P(
+      [
+        tr(fitUnderscores(2200, 24, 16), { size: 24, noWrap: true }),
+        tr(" / ", { size: 24, noWrap: true }),
+        tr(org.supervisor?.trim() ? oneLineFio(org.supervisor) : "________________", { size: 24, noWrap: true }),
+        tr("/", { size: 24, noWrap: true })
+      ],
+      { before: 160, keepNext: true, keepLines: true }
+    ),
     P([tr("\u041C.\u041F.", { size: 24 })], { before: 140 })
   ];
-  if (ctx.role === "student" && student.onReview) children.push(reviewNote());
   return newDocument([{ children }], `\u0425\u0430\u0440\u0430\u043A\u0442\u0435\u0440\u0438\u0441\u0442\u0438\u043A\u0430 \u2014 ${student.fio}`);
 }
 
@@ -14947,7 +15018,7 @@ function buildDiaryDocument(ctx) {
     P([tr(`\u041F\u0440\u043E\u0444\u0435\u0441\u0441\u0438\u043E\u043D\u0430\u043B\u044C\u043D\u044B\u0439 \u043C\u043E\u0434\u0443\u043B\u044C: ${flow.pmCode} ${flow.pmName}`, { size: 24 })], { before: 100 }),
     P([tr(`\u0421\u043F\u0435\u0446\u0438\u0430\u043B\u044C\u043D\u043E\u0441\u0442\u044C / \u043F\u0440\u043E\u0444\u0435\u0441\u0441\u0438\u044F: ${flow.specialtyCode} ${flow.specialtyName}`, { size: 24 })], { before: 100 }),
     P([tr(`\u041E\u0431\u0443\u0447\u0430\u044E\u0449\u0435\u0433\u043E\u0441\u044F ${flow.course} \u043A\u0443\u0440\u0441\u0430 ${flow.group} \u0433\u0440\u0443\u043F\u043F\u044B`, { size: 24 })], { before: 100 }),
-    P([tr(student.fio || "", { size: 24, underline: true })], { align: "center", before: 140, keepNext: true }),
+    P([tr(student.fio?.trim() ? oneLineFio(student.fio) : "________________________________", { size: 24, underline: true, noWrap: !!student.fio?.trim() })], { align: "center", before: 140, keepNext: true, keepLines: true }),
     caption("(\u0424\u0418\u041E \u043E\u0431\u0443\u0447\u0430\u044E\u0449\u0435\u0433\u043E\u0441\u044F)"),
     P(
       [tr(`\u041C\u0435\u0441\u0442\u043E \u043F\u0440\u043E\u0432\u0435\u0434\u0435\u043D\u0438\u044F \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438 (\u043E\u0431\u0440\u0430\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044C\u043D\u0430\u044F \u043E\u0440\u0433\u0430\u043D\u0438\u0437\u0430\u0446\u0438\u044F/ \u041E\u0440\u0433\u0430\u043D\u0438\u0437\u0430\u0446\u0438\u044F) ${orgLine || "________________________________"}`, { size: 24 })],
@@ -14999,13 +15070,28 @@ function buildDiaryDocument(ctx) {
     P([tr("\u041B\u0418\u0427\u041D\u0410\u042F \u041A\u0410\u0420\u0422\u041E\u0427\u041A\u0410 \u0418\u041D\u0421\u0422\u0420\u0423\u041A\u0422\u0410\u0416\u0410 \u041F\u041E \u0411\u0415\u0417\u041E\u041F\u0410\u0421\u041D\u042B\u041C \u041C\u0415\u0422\u041E\u0414\u0410\u041C \u0420\u0410\u0411\u041E\u0422\u042B,", { size: 26, bold: true })], { align: "center" }),
     P([tr("\u041F\u0420\u041E\u041C\u0421\u0410\u041D\u0418\u0422\u0410\u0420\u0418\u0418 \u0418 \u041F\u0420\u041E\u0422\u0418\u0412\u041E\u041F\u041E\u0416\u0410\u0420\u041D\u041E\u0419 \u0411\u0415\u0417\u041E\u041F\u0410\u0421\u041D\u041E\u0421\u0422\u0418", { size: 26, bold: true })], { align: "center", after: 220 }),
     P([tr(`\u0418\u043D\u0441\u0442\u0440\u0443\u043A\u0442\u0430\u0436 \u043D\u0430 \u0440\u0430\u0431\u043E\u0447\u0435\u043C \u043C\u0435\u0441\u0442\u0435 ${org.name || "________________________________"}`, { size: 24 })], { before: 100, keepNext: true }),
-    P([tr(`\u0418\u043D\u0441\u0442\u0440\u0443\u043A\u0442\u0430\u0436 \u043F\u0440\u043E\u0432\u0435\u043B ${org.supervisor || "____________________"} / ________________`, { size: 24 })], { before: 120, keepNext: true }),
+    P(
+      [
+        tr("\u0418\u043D\u0441\u0442\u0440\u0443\u043A\u0442\u0430\u0436 \u043F\u0440\u043E\u0432\u0435\u043B ", { size: 24 }),
+        tr(org.supervisor?.trim() ? oneLineFio(org.supervisor) : "____________________", { size: 24, noWrap: true }),
+        tr(" / ", { size: 24, noWrap: true }),
+        tr("________________", { size: 24, noWrap: true })
+      ],
+      { before: 120, keepNext: true, keepLines: true }
+    ),
     caption("(\u0424.\u0418.\u041E. \u043F\u0440\u0435\u0434\u0441\u0442\u0430\u0432\u0438\u0442\u0435\u043B\u044F \u043E\u0442 \u041E\u0440\u0433\u0430\u043D\u0438\u0437\u0430\u0446\u0438\u0438)                    (\u043F\u043E\u0434\u043F\u0438\u0441\u044C)"),
-    P([tr(`\u0418\u043D\u0441\u0442\u0440\u0443\u043A\u0442\u0430\u0436 \u043F\u043E\u043B\u0443\u0447\u0438\u043B \u0438 \u0443\u0441\u0432\u043E\u0438\u043B ${student.fio || "________________________________"}`, { size: 24 })], { before: 140, keepNext: true }),
+    P([tr(`\u0418\u043D\u0441\u0442\u0440\u0443\u043A\u0442\u0430\u0436 \u043F\u043E\u043B\u0443\u0447\u0438\u043B \u0438 \u0443\u0441\u0432\u043E\u0438\u043B ${student.fio?.trim() ? oneLineFio(student.fio) : "________________________________"}`, { size: 24, noWrap: !!student.fio?.trim() })], { before: 140, keepNext: true, keepLines: true }),
     caption("(\u0424.\u0418.\u041E. \u043E\u0431\u0443\u0447\u0430\u044E\u0449\u0435\u0433\u043E\u0441\u044F)"),
-    P([tr(`\u041F\u043E\u0434\u043F\u0438\u0441\u044C ________________ ${fmtLong(briefingDate)}`, { size: 24 })], { before: 100 }),
+    P(
+      [
+        tr("\u041F\u043E\u0434\u043F\u0438\u0441\u044C ", { size: 24 }),
+        tr("________________", { size: 24, noWrap: true }),
+        tr(` ${fmtLong(briefingDate)}`, { size: 24 })
+      ],
+      { before: 100, keepLines: true }
+    ),
     P([tr("\u0420\u0430\u0437\u0440\u0435\u0448\u0435\u043D\u043E \u0434\u043E\u043F\u0443\u0441\u0442\u0438\u0442\u044C \u043A \u0441\u0430\u043C\u043E\u0441\u0442\u043E\u044F\u0442\u0435\u043B\u044C\u043D\u043E\u0439 \u0440\u0430\u0431\u043E\u0442\u0435 \u043E\u0431\u0443\u0447\u0430\u044E\u0449\u0435\u0433\u043E\u0441\u044F", { size: 24 })], { before: 240, keepNext: true }),
-    P([tr(declineFioGenitive(student.fio) || "________________________________", { size: 24, underline: true })], { align: "center", before: 100, keepNext: true }),
+    P([tr(declineFioGenitive(student.fio)?.trim() ? oneLineFio(declineFioGenitive(student.fio)) : "________________________________", { size: 24, underline: true, noWrap: !!student.fio?.trim() })], { align: "center", before: 100, keepNext: true, keepLines: true }),
     caption("(\u0444\u0430\u043C\u0438\u043B\u0438\u044F, \u0438\u043C\u044F, \u043E\u0442\u0447\u0435\u0441\u0442\u0432\u043E)"),
     P([tr(`\u041F\u043E \u043F\u0440\u043E\u0444\u0435\u0441\u0441\u0438\u0438/\u0441\u043F\u0435\u0446\u0438\u0430\u043B\u044C\u043D\u043E\u0441\u0442\u0438 ${flow.specialtyCode} ${flow.specialtyName}`, { size: 24 })], { before: 180 })
   ];
@@ -15686,7 +15772,7 @@ var exfl2 = function(ex) {
 var z64es = function(su, sc, lh) {
   return Math.max(su, sc, lh) > 4294967295 ? lh < 0 ? 20 : 28 : 0;
 };
-var wzh2 = function(d, b, f, fn, u, c, ce, co) {
+var wzh2 = function(d, b, f, fn, u2, c, ce, co) {
   var fl3 = fn.length, col = co && co.length;
   var ex = f.extra, su = f.size;
   if (ex && ex[1])
@@ -15695,7 +15781,7 @@ var wzh2 = function(d, b, f, fn, u, c, ce, co) {
   if (ce >= 0)
     d[b++] = 20, d[b++] = f.os;
   d[b] = 20, b += 2;
-  d[b++] = f.flag << 1 | (c < 0 && 8), d[b++] = u && 8;
+  d[b++] = f.flag << 1 | (c < 0 && 8), d[b++] = u2 && 8;
   d[b++] = f.compression, d[b++] = f.compression >> 8;
   var dt = new Date(f.mtime == null ? Date.now() : f.mtime), y = dt.getFullYear() - 1980;
   if (y < 0 || y > 119)
@@ -15965,6 +16051,19 @@ var TAYBEL_DAY_COUNT = 31;
 var TAYBEL_FIRST_DAY_COL = 3;
 var TAYBEL_TOTAL_COL = TAYBEL_FIRST_DAY_COL + TAYBEL_DAY_COUNT;
 var LAST_COL = colName(TAYBEL_TOTAL_COL);
+var TABYEL_MARK_LABELS = [
+  { mark: "X", label: "\u041E\u0442\u0440\u0430\u0431\u043E\u0442\u0430\u043D\u043E \u2014 X" },
+  { mark: "V", label: "\u041E\u0442\u0440\u0430\u0431\u043E\u0442\u0430\u043D\u043E \u2014 V" },
+  { mark: "+", label: "\u041E\u0442\u0440\u0430\u0431\u043E\u0442\u0430\u043D\u043E \u2014 +" },
+  { mark: "-", label: "\u041D\u0435 \u043E\u0442\u0440\u0430\u0431\u043E\u0442\u0430\u043D\u043E \u0431\u0435\u0437 \u0443\u0432\u0430\u0436\u0438\u0442\u0435\u043B\u044C\u043D\u043E\u0439 \u043F\u0440\u0438\u0447\u0438\u043D\u044B \u2014 -" },
+  { mark: "\u041D", label: "\u041D\u0435 \u043E\u0442\u0440\u0430\u0431\u043E\u0442\u0430\u043D\u043E \u0431\u0435\u0437 \u0443\u0432\u0430\u0436\u0438\u0442\u0435\u043B\u044C\u043D\u043E\u0439 \u043F\u0440\u0438\u0447\u0438\u043D\u044B \u2014 \u041D" },
+  { mark: "\u0411\u041B", label: "\u0411\u043E\u043B\u044C\u043D\u0438\u0447\u043D\u044B\u0439 \u043B\u0438\u0441\u0442 \u2014 \u0411\u041B" },
+  { mark: "\u042D", label: "\u042D\u043B\u0435\u043A\u0442\u0440\u043E\u043D\u043D\u043E\u0435 \u043E\u0431\u0443\u0447\u0435\u043D\u0438\u0435 \u2014 \u042D" }
+];
+var WORKED_MARKS = /* @__PURE__ */ new Set(["X", "V", "+"]);
+function isWorkedMark(mark) {
+  return WORKED_MARKS.has(String(mark || "").trim().toUpperCase());
+}
 function normOrg(name) {
   return (name || "").trim().toLowerCase().replace(/\s+/g, " ");
 }
@@ -15987,7 +16086,65 @@ function groupByOrg(students) {
   }
   return [...map.values()].sort((a, b) => a.orgName.localeCompare(b.orgName, "ru"));
 }
-function makeTabyelSheet(flow, orgName, orgSupervisor, orgStudents, year, month) {
+function tabyelMarkFor(st, flow, iso) {
+  const marks = st.tabyelMarks || {};
+  if (Object.prototype.hasOwnProperty.call(marks, iso)) return { mark: marks[iso] || "", manual: true };
+  const inPeriod = compareIso(iso, flow.periodFrom || "0000-01-01") >= 0 && compareIso(iso, flow.periodTo || "9999-12-31") <= 0;
+  return { mark: inPeriod && isWorkday(iso) ? "X" : "", manual: false };
+}
+function tabyelStudentRow(st, flow, year, month) {
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const marks = [];
+  let worked = 0;
+  for (let d = 1; d <= TAYBEL_DAY_COUNT; d++) {
+    const iso = isoDate(year, month, d);
+    const inMonth = d <= daysInMonth;
+    const inPeriod = inMonth && compareIso(iso, flow.periodFrom || "0000-01-01") >= 0 && compareIso(iso, flow.periodTo || "9999-12-31") <= 0;
+    const workday = inMonth && isWorkday(iso);
+    const m = inMonth ? tabyelMarkFor(st, flow, iso) : { mark: "", manual: false };
+    if (isWorkedMark(m.mark)) worked++;
+    marks.push({ iso, mark: m.mark, manual: m.manual, inPeriod, workday });
+  }
+  return { studentId: st.id, fio: st.fio, marks, worked, total: worked };
+}
+function tabyelRowTotal(row2, singleMonth, attendDays) {
+  const hasManual = row2.marks.some((m) => m.manual);
+  const n = attendDays == null ? null : Number(attendDays);
+  if (!hasManual && singleMonth && n != null && Number.isFinite(n)) return n;
+  return row2.worked;
+}
+function buildTabyelModel(flow, students) {
+  const months = monthsBetween(flow.periodFrom, flow.periodTo);
+  const singleMonth = months.length === 1;
+  const groups = groupByOrg(students);
+  const sheets = [];
+  for (const m of months) {
+    for (const g of groups) {
+      const sorted = [...g.students].sort((a, b) => a.fio.localeCompare(b.fio, "ru"));
+      const rows = sorted.map((st) => {
+        const row2 = tabyelStudentRow(st, flow, m.year, m.month);
+        row2.total = tabyelRowTotal(row2, singleMonth, st.characteristic.attendDays);
+        return row2;
+      });
+      const manual = /* @__PURE__ */ new Set();
+      for (const r of rows) for (const c of r.marks) if (c.manual && c.mark) manual.add(c.mark);
+      const shortOrg = g.orgName.replace(/«|»|"/g, "").trim().slice(0, 18).trim() || "\u041E\u0440\u0433\u0430\u043D\u0438\u0437\u0430\u0446\u0438\u044F";
+      sheets.push({
+        sheetName: `${shortOrg} ${monthTitle(m.year, m.month).replace(" \u0433.", "")}`,
+        orgName: g.orgName,
+        orgSupervisor: g.supervisor,
+        year: m.year,
+        month: m.month,
+        daysInMonth: new Date(Date.UTC(m.year, m.month, 0)).getUTCDate(),
+        students: rows,
+        manualMarks: [...manual]
+      });
+    }
+  }
+  return { flow, sheets };
+}
+function makeTabyelSheet(flow, s) {
+  const { orgName, orgSupervisor, year, month } = s;
   const rows = [];
   const push = (r2, ht, cells) => {
     rows[r2 - 1] = { ht, cells };
@@ -16010,33 +16167,17 @@ function makeTabyelSheet(flow, orgName, orgSupervisor, orgStudents, year, month)
   }
   headerCells[TAYBEL_TOTAL_COL] = { text: "\u0418\u0442\u043E\u0433\u043E \u0434\u043D\u0435\u0439", style: STYLE.header };
   push(9, 34, headerCells);
-  const period = monthsBetween(flow.periodFrom, flow.periodTo);
-  const singleMonth = period.length === 1;
-  const sorted = [...orgStudents].sort((a, b) => a.fio.localeCompare(b.fio, "ru"));
   let r = 10;
-  sorted.forEach((st, i3) => {
-    const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  s.students.forEach((row2, i3) => {
     const cells = {
       1: { num: i3 + 1, style: STYLE.day },
-      2: { text: st.fio || "\u0411\u0435\u0437 \u0424\u0418\u041E", style: STYLE.fio }
+      2: { text: row2.fio || "\u0411\u0435\u0437 \u0424\u0418\u041E", style: STYLE.fio }
     };
-    let marks = 0;
     for (let d = 1; d <= TAYBEL_DAY_COUNT; d++) {
       const col = TAYBEL_FIRST_DAY_COL + d - 1;
-      let text = "";
-      if (d <= daysInMonth) {
-        const iso = isoDate(year, month, d);
-        const inPeriod = compareIso(iso, flow.periodFrom || "0000-01-01") >= 0 && compareIso(iso, flow.periodTo || "9999-12-31") <= 0;
-        if (inPeriod && isWorkday(iso)) {
-          text = "X";
-          marks++;
-        }
-      }
-      cells[col] = { text, style: STYLE.day };
+      cells[col] = { text: row2.marks[d - 1]?.mark || "", style: STYLE.day };
     }
-    const override = st.characteristic.attendDays;
-    const total = singleMonth && override != null && Number.isFinite(Number(override)) ? Number(override) : marks;
-    cells[TAYBEL_TOTAL_COL] = { num: total, style: STYLE.total };
+    cells[TAYBEL_TOTAL_COL] = { num: row2.total, style: STYLE.total };
     push(r, 22, cells);
     r++;
   });
@@ -16067,10 +16208,8 @@ function makeTabyelSheet(flow, orgName, orgSupervisor, orgStudents, year, month)
     { min: 3, max: TAYBEL_TOTAL_COL - 1, width: 2.9 },
     { min: TAYBEL_TOTAL_COL, max: TAYBEL_TOTAL_COL, width: 9 }
   ];
-  const shortOrg = orgName.replace(/«|»|"/g, "").trim().slice(0, 18).trim() || "\u041E\u0440\u0433\u0430\u043D\u0438\u0437\u0430\u0446\u0438\u044F";
-  const sheetName = `${shortOrg} ${monthTitle(year, month).replace(" \u0433.", "")}`;
   return {
-    name: sheetName,
+    name: s.sheetName,
     landscape: true,
     cols,
     rows,
@@ -16085,17 +16224,15 @@ function buildTabyelWorkbook(flow, students) {
     throw new Error("\u0414\u043B\u044F \u0442\u0430\u0431\u0435\u043B\u044F \u0443\u043A\u0430\u0436\u0438\u0442\u0435 \u043F\u0435\u0440\u0438\u043E\u0434 \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438: \u0434\u0430\u0442\u0443 \u043D\u0430\u0447\u0430\u043B\u0430 \u0438 \u0434\u0430\u0442\u0443 \u043E\u043A\u043E\u043D\u0447\u0430\u043D\u0438\u044F");
   }
   if (!students.length) throw new Error("\u0412 \u043F\u0430\u043A\u0435\u0442\u0435 \u043D\u0435\u0442 \u0441\u0442\u0443\u0434\u0435\u043D\u0442\u043E\u0432 \u0434\u043B\u044F \u0442\u0430\u0431\u0435\u043B\u044F");
-  const months = monthsBetween(flow.periodFrom, flow.periodTo);
-  const groups = groupByOrg(students);
-  const sheets = [];
-  const infos = [];
-  for (const m of months) {
-    for (const g of groups) {
-      const sheet = makeTabyelSheet(flow, g.orgName, g.supervisor, g.students, m.year, m.month);
-      sheets.push(sheet);
-      infos.push({ sheetName: sheet.name, orgName: g.orgName, year: m.year, month: m.month, studentsCount: g.students.length });
-    }
-  }
+  const model = buildTabyelModel(flow, students);
+  const sheets = model.sheets.map((s) => makeTabyelSheet(flow, s));
+  const infos = model.sheets.map((s) => ({
+    sheetName: s.sheetName,
+    orgName: s.orgName,
+    year: s.year,
+    month: s.month,
+    studentsCount: s.students.length
+  }));
   return { data: buildXlsx(sheets), sheets: infos };
 }
 
@@ -16199,9 +16336,11 @@ export {
   PRACTICE_KINDS,
   STUDENT_DOC_FILES,
   STYLE,
+  TABYEL_MARK_LABELS,
   TAYBEL_DAY_COUNT,
   TAYBEL_FILE,
   TAYBEL_FIRST_DAY_COL,
+  TAYBEL_MARKS,
   TAYBEL_TOTAL_COL,
   addDays,
   allocateDays,
@@ -16212,6 +16351,7 @@ export {
   buildSingleDocFile,
   buildSinglePackage,
   buildTabyelFile,
+  buildTabyelModel,
   buildTabyelWorkbook,
   buildXlsx,
   cleanFio,
@@ -16242,7 +16382,9 @@ export {
   generateDocx,
   generateStudentDocs,
   getCompetenceSet,
+  groupByOrg,
   isWorkday,
+  isWorkedMark,
   isoDate,
   isoFromYmd,
   kindAccusative,
@@ -16253,7 +16395,9 @@ export {
   monthLabel,
   monthTitle,
   monthsBetween,
+  normalizeGradeLabel,
   normalizeProject,
+  normalizeTabyelMarks,
   parseCsvLoose,
   parseIso,
   parseRoster,
@@ -16266,6 +16410,9 @@ export {
   splitFio,
   studentStatus,
   tabyelKind,
+  tabyelMarkFor,
+  tabyelRowTotal,
+  tabyelStudentRow,
   toIso,
   todayIso,
   uid,

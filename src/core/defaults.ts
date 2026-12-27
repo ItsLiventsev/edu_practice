@@ -4,6 +4,7 @@ import {
   emptyOrganization,
   uid,
 } from './types';
+import { TAYBEL_MARKS } from './types';
 import type {
   DiaryItem,
   Flow,
@@ -25,14 +26,40 @@ export function cloneSchedule(items: ScheduleItem[], freshIds = true): ScheduleI
   }));
 }
 
+/** Старые сокращения оценок без точки → с точкой («5 (отл)» → «5 (отл.)»). */
+export function normalizeGradeLabel(value: string): string {
+  return String(value ?? '')
+    .replace(/\(отл\)/g, '(отл.)')
+    .replace(/\(хор\)/g, '(хор.)')
+    .replace(/\(удовл\)/g, '(удовл.)')
+    .replace(/\(неуд\)/g, '(неуд.)');
+}
+
 export function cloneDiary(items: DiaryItem[], freshIds = true): DiaryItem[] {
   return (items || []).map((d) => ({
     id: freshIds ? uid('d') : d.id || uid('d'),
     work: d.work || '',
     start: d.start || '',
     end: d.end || '',
-    grade: d.grade || '',
+    grade: normalizeGradeLabel(d.grade || ''),
   }));
+}
+
+/** Допустимые отметки в табеле и приведение к каноническому виду. */
+export function normalizeTabyelMarks(raw: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const [iso, val] of Object.entries(raw as Record<string, unknown>)) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) continue;
+    let s = String(val ?? '').trim().toUpperCase();
+    // Пустая строка — осознанно снятая отметка (например, выходной в рабочий день).
+    if (!s) { out[iso] = ''; continue; }
+    if (s === 'Х') s = 'X';
+    if (s === 'H') s = 'Н';
+    if (s === 'BL') s = 'БЛ';
+    if ((TAYBEL_MARKS as readonly string[]).includes(s)) out[iso] = s;
+  }
+  return out;
 }
 
 export function cloneOrganization(org?: Partial<Organization>): Organization {
@@ -100,7 +127,6 @@ export function createStudent(flow: Flow, fio = ''): StudentRecord {
     pkGrades: {},
     okGrades: {},
     characteristic: emptyCharacteristic(),
-    onReview: true,
     updatedAt: Date.now(),
   };
 }
@@ -158,9 +184,10 @@ function normalizeStudent(raw: any, flow: Flow): StudentRecord {
     pkGrades: raw?.pkGrades && typeof raw.pkGrades === 'object' ? { ...raw.pkGrades } : {},
     okGrades: raw?.okGrades && typeof raw.okGrades === 'object' ? { ...raw.okGrades } : {},
     characteristic: { ...emptyCharacteristic(), ...(raw?.characteristic || {}) },
-    onReview: raw?.onReview !== undefined ? !!raw.onReview : true,
+    tabyelMarks: normalizeTabyelMarks(raw?.tabyelMarks),
     updatedAt: num(raw?.updatedAt, Date.now()),
   };
+  s.characteristic.grade = normalizeGradeLabel(s.characteristic.grade);
   if (s.characteristic.attendDays != null) {
     const n = Number(s.characteristic.attendDays);
     s.characteristic.attendDays = Number.isFinite(n) ? n : null;

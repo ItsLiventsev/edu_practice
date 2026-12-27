@@ -37,6 +37,8 @@ import { RolePicker } from './RolePicker';
 import { Sidebar } from './Sidebar';
 import { Field, FlowEditor, SectionCard, StudentEditor } from './editors';
 import { HelpContent, PrivacyContent, TermsContent } from './info';
+import { AssignmentPreview, AttestationPreview, CharacteristicPreview, DiaryPreview, TabyelPreview } from './Previews';
+import { DOC_TITLES } from '../core/docx';
 
 function downloadBytes(fileName: string, data: Uint8Array, mime: string) {
   const parts: BlobPart[] = [data as unknown as BlobPart];
@@ -75,6 +77,8 @@ type ModalState =
   | { kind: 'help' }
   | { kind: 'privacy' }
   | { kind: 'terms' }
+  | { kind: 'preview'; doc: DocKind }
+  | { kind: 'tabyel' }
   | null;
 
 interface ToastState {
@@ -565,6 +569,8 @@ export function App() {
               onConfirm={(title, text, actionLabel, run) => setModal({ kind: 'confirm', title, text, actionLabel, run })}
               onToast={showToast}
               onRename={() => setModal({ kind: 'rename', fileId: activeFile.flow.id })}
+              onPreviewDoc={(doc) => setModal({ kind: 'preview', doc })}
+              onOpenTabyel={() => setModal({ kind: 'tabyel' })}
             />
           ) : (
             <RolePicker
@@ -722,6 +728,44 @@ export function App() {
         </Modal>
       ) : null}
 
+      {modal?.kind === 'preview' && activeFile && activeStudent ? (
+        <Modal title={`Предпросмотр: ${DOC_TITLES[modal.doc]}`} onClose={() => setModal(null)} xl>
+          <div class="preview-bar">
+            <span class="preview-note">Предпросмотр перед скачиванием. В файле Word будет та же вёрстка и шрифты.</span>
+            <button
+              class="btn btn--accent btn--sm"
+              type="button"
+              onClick={() => downloadDoc(modal.doc)}
+              disabled={!!busy}
+            >
+              <Icon name="download" size={15} />
+              {busy === `doc-${modal.doc}` ? 'Скачиваю…' : 'Скачать DOCX'}
+            </button>
+          </div>
+          <div class="preview-scroll">
+            {modal.doc === 'assignment' ? <AssignmentPreview file={activeFile} student={activeStudent} /> : null}
+            {modal.doc === 'diary' ? <DiaryPreview file={activeFile} student={activeStudent} /> : null}
+            {modal.doc === 'attestation' ? <AttestationPreview file={activeFile} student={activeStudent} /> : null}
+            {modal.doc === 'characteristic' ? <CharacteristicPreview file={activeFile} student={activeStudent} /> : null}
+          </div>
+        </Modal>
+      ) : null}
+
+      {modal?.kind === 'tabyel' && activeFile && activeStudent ? (
+        <Modal title="Табель прохождения практики — предпросмотр" onClose={() => setModal(null)} xl>
+          <div class="preview-bar">
+            <span class="preview-note">Листы по организациям и месяцам — как в файле XLSX.</span>
+            <button class="btn btn--accent btn--sm" type="button" onClick={downloadTabyel} disabled={!!busy}>
+              <Icon name="download" size={15} />
+              {busy === 'tabyel' ? 'Собираю…' : 'Скачать XLSX'}
+            </button>
+          </div>
+          <div class="preview-scroll">
+            <TabyelPreview file={activeFile} student={activeStudent} />
+          </div>
+        </Modal>
+      ) : null}
+
       {toast ? (
         <div class={`toast${toast.kind === 'error' ? ' toast--error' : ''}`} key={toast.key} role="status" aria-live="polite">
           {toast.text}
@@ -750,6 +794,8 @@ function FilePage(props: {
   onConfirm: (title: string, text: string, actionLabel: string, run: () => void) => void;
   onToast: (text: string, kind?: 'error') => void;
   onRename: () => void;
+  onPreviewDoc: (kind: DocKind) => void;
+  onOpenTabyel: () => void;
 }) {
   const { file, student, updateActive, setActiveStudent, onToast } = props;
   const flow = file.flow;
@@ -820,6 +866,7 @@ function FilePage(props: {
         ['sec-person', 'Обучающийся'],
         ['sec-assignment', 'Задание'],
         ['sec-diary', 'Дневник'],
+        ['sec-tabyel', 'Табель'],
         ['sec-attestation', 'Аттестация'],
         ['sec-characteristic', 'Характеристика'],
       ]
@@ -828,6 +875,7 @@ function FilePage(props: {
         ['sec-person', 'Обучающийся'],
         ['sec-assignment', 'Задание'],
         ['sec-diary', 'Дневник'],
+        ['sec-tabyel', 'Табель'],
         ['sec-attestation', 'Аттестация'],
         ['sec-characteristic', 'Характеристика'],
       ];
@@ -1014,6 +1062,8 @@ function FilePage(props: {
             onDownloadDoc={props.onDownloadDoc}
             onDownloadTabyel={props.onDownloadTabyel}
             onDownloadJson={props.onDownloadJson}
+            onPreviewDoc={props.onPreviewDoc}
+            onOpenTabyel={props.onOpenTabyel}
           />
         </div>
       </div>
@@ -1035,6 +1085,8 @@ function PackagePanel(props: {
   onDownloadDoc: (kind: DocKind) => void;
   onDownloadTabyel: () => void;
   onDownloadJson: () => void;
+  onPreviewDoc: (kind: DocKind) => void;
+  onOpenTabyel: () => void;
 }) {
   const { file, student, busy } = props;
   const flow = file.flow;
@@ -1111,28 +1163,43 @@ function PackagePanel(props: {
             <Icon name="download" size={17} />
             {busy === 'package' ? 'Собираю пакет…' : isTeacher ? 'Скачать пакет группы (ZIP)' : 'Собрать и скачать пакет (ZIP)'}
           </button>
-          <button class="btn btn--soft" type="button" onClick={props.onDownloadTabyel} disabled={!!busy}>
-            <Icon name="sheet" size={17} />
-            {busy === 'tabyel' ? 'Собираю табель…' : isTeacher ? 'Табель потока (XLSX)' : 'Табель практики (XLSX)'}
-          </button>
+          <div class="side-actions-pair">
+            <button class="btn btn--soft" type="button" onClick={props.onDownloadTabyel} disabled={!!busy} title="Скачать табель в Excel (XLSX)">
+              <Icon name="sheet" size={16} />
+              {busy === 'tabyel' ? 'Собираю…' : 'Скачать XLSX'}
+            </button>
+            <button class="btn btn--soft" type="button" onClick={props.onOpenTabyel} title="Открыть табель для просмотра">
+              <Icon name="eye" size={16} /> Открыть табель
+            </button>
+          </div>
         </div>
 
         <div class="divider" />
         <p class="side-docs-title">Отдельные документы {isTeacher ? 'активного студента' : ''}</p>
         <div class="side-doc-list">
           {STUDENT_DOC_FILES.map((def) => (
-            <button
-              class="doc-line"
-              type="button"
-              key={def.kind}
-              onClick={() => props.onDownloadDoc(def.kind)}
-              disabled={!!busy}
-              title={`Скачать: ${def.title}`}
-            >
-              <Icon name="doc" size={16} />
-              <span>{def.title}</span>
-              <span class="doc-ext">{busy === `doc-${def.kind}` ? '…' : 'DOCX'}</span>
-            </button>
+            <div class="doc-row" key={def.kind}>
+              <button
+                class="doc-line"
+                type="button"
+                onClick={() => props.onDownloadDoc(def.kind)}
+                disabled={!!busy}
+                title={`Скачать: ${def.title}`}
+              >
+                <Icon name="doc" size={16} />
+                <span>{def.title}</span>
+                <span class="doc-ext">{busy === `doc-${def.kind}` ? '…' : 'DOCX'}</span>
+              </button>
+              <button
+                class="doc-view"
+                type="button"
+                onClick={() => props.onPreviewDoc(def.kind)}
+                title={`Предпросмотр: ${def.title}`}
+                aria-label={`Предпросмотр: ${def.title}`}
+              >
+                <Icon name="eye" size={16} />
+              </button>
+            </div>
           ))}
         </div>
 
@@ -1147,7 +1214,7 @@ function PackagePanel(props: {
 
 // ── модальные окна ──────────────────────────────────────────────────────────
 
-function Modal(props: { title: string; onClose: () => void; children: ComponentChildren; wide?: boolean }) {
+function Modal(props: { title: string; onClose: () => void; children: ComponentChildren; wide?: boolean; xl?: boolean }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -1165,7 +1232,7 @@ function Modal(props: { title: string; onClose: () => void; children: ComponentC
         if (e.target === e.currentTarget) props.onClose();
       }}
     >
-      <div class={`modal${props.wide ? ' modal--wide' : ''}`} role="dialog" aria-modal="true" aria-label={props.title}>
+      <div class={`modal${props.wide ? ' modal--wide' : ''}${props.xl ? ' modal--xl' : ''}`} role="dialog" aria-modal="true" aria-label={props.title}>
         <div class="modal-head">
           <h3>{props.title}</h3>
           <button class="icon-btn modal-x" type="button" aria-label="Закрыть" onClick={props.onClose}>

@@ -1,9 +1,11 @@
-﻿import { useEffect, useRef, useState } from 'preact/hooks';
+﻿import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
+import { TAYBEL_MARKS } from '../core/types';
 import type { Characteristic, DiaryItem, Flow, Organization, PracticeKind, Role, ScheduleItem, StudentRecord } from '../core/types';
 import { getCompetenceSet } from '../core/competencies';
-import { countWorkdays, fmtRange, periodDot } from '../core/dates';
+import { countWorkdays, fmtRange, monthTitle, monthsBetween, periodDot } from '../core/dates';
 import { diaryFromSchedule, distributeSchedule, emptyDiaryItem, emptyScheduleItem } from '../core/plan';
+import { tabyelRowTotal, tabyelStudentRow } from '../core/xlsx/tabyel';
 import { validateFlow, validateStudent } from '../core/validate';
 import { Icon } from './icons';
 
@@ -63,17 +65,17 @@ export function Field(props: {
 const text = (e: Event) => (e.currentTarget as HTMLInputElement).value;
 
 export const GRADE_OPTIONS: { value: number; label: string }[] = [
-  { value: 5, label: '5 (отл)' },
-  { value: 4, label: '4 (хор)' },
-  { value: 3, label: '3 (удовл)' },
-  { value: 2, label: '2 (неуд)' },
+  { value: 5, label: '5 (отл.)' },
+  { value: 4, label: '4 (хор.)' },
+  { value: 3, label: '3 (удовл.)' },
+  { value: 2, label: '2 (неуд.)' },
 ];
 
 const CHAR_GRADE_OPTIONS = [
-  '5 (отл)',
-  '4 (хор)',
-  '3 (удовл)',
-  '2 (неуд)',
+  '5 (отл.)',
+  '4 (хор.)',
+  '3 (удовл.)',
+  '2 (неуд.)',
   'отлично',
   'хорошо',
   'удовлетворительно',
@@ -81,11 +83,20 @@ const CHAR_GRADE_OPTIONS = [
   'зачтено',
 ];
 
+/** Приводит старые сокращения без точки («5 (отл)») к новому виду, чтобы старые файлы не ломали список. */
+function normGradeLabel(v: string): string {
+  return v
+    .replace(/\(отл\)/g, '(отл.)')
+    .replace(/\(хор\)/g, '(хор.)')
+    .replace(/\(удовл\)/g, '(удовл.)')
+    .replace(/\(неуд\)/g, '(неуд.)');
+}
+
 function gradeWord(avg: number): string {
-  if (avg >= 4.5) return 'отл';
-  if (avg >= 3.5) return 'хор';
-  if (avg >= 2.5) return 'удовл';
-  return 'неуд';
+  if (avg >= 4.5) return 'отл.';
+  if (avg >= 3.5) return 'хор.';
+  if (avg >= 2.5) return 'удовл.';
+  return 'неуд.';
 }
 
 /** Современные браузеры умеют сами подгонять высоту textarea под содержимое (CSS field-sizing). */
@@ -254,8 +265,35 @@ function DiaryEditor(props: { flow: Flow; items: DiaryItem[]; schedule: Schedule
   const { items, onChange } = props;
   const patch = (id: string, p: Partial<DiaryItem>) => onChange((s) => ({ diary: s.diary.map((it) => (it.id === id ? { ...it, ...p } : it)) }));
   const fromPlan = () => onChange((s) => ({ diary: diaryFromSchedule(s.schedule, s.diary.map((d) => ({ ...d }))) }));
+  const [bulk, setBulk] = useState<string>(GRADE_OPTIONS[0].label);
+  const [bulkDone, setBulkDone] = useState(false);
+  const applyBulk = () => {
+    if (!bulk || items.length === 0) return;
+    onChange((s) => ({ diary: s.diary.map((it) => ({ ...it, grade: bulk })) }));
+    setBulkDone(true);
+    window.setTimeout(() => setBulkDone(false), 1600);
+  };
   return (
     <>
+      {items.length > 0 ? (
+        <div class="bulk-grade">
+          <span class="bulk-label">Оценка для всех записей</span>
+          <select
+            class="bulk-select"
+            value={bulk}
+            aria-label="Оценка для всех записей дневника"
+            onChange={(e) => setBulk(text(e))}
+          >
+            {GRADE_OPTIONS.map((g) => (
+              <option value={g.label} key={g.label}>{g.label}</option>
+            ))}
+          </select>
+          <button class="btn btn--soft btn--sm" type="button" onClick={applyBulk}>
+            <Icon name={bulkDone ? 'check' : 'copy'} size={15} /> {bulkDone ? 'Проставлено' : 'Проставить всем'}
+          </button>
+          <span class="bulk-hint">Скопирует выбранную оценку во все {items.length} записей дневника</span>
+        </div>
+      ) : null}
       <div class="table-wrap">
         <table class="ed">
           <thead>
@@ -288,7 +326,7 @@ function DiaryEditor(props: { flow: Flow; items: DiaryItem[]; schedule: Schedule
                 <td class="grade">
                   <select
                     class="input"
-                    value={it.grade}
+                    value={normGradeLabel(it.grade)}
                     aria-label={`Оценка работы ${i + 1}`}
                     onChange={(e) => patch(it.id, { grade: text(e) })}
                   >
@@ -296,7 +334,8 @@ function DiaryEditor(props: { flow: Flow; items: DiaryItem[]; schedule: Schedule
                     {GRADE_OPTIONS.map((g) => (
                       <option value={g.label} key={g.label}>{g.label}</option>
                     ))}
-                    {it.grade && !GRADE_OPTIONS.some((g) => g.label === it.grade) ? <option value={it.grade}>{it.grade}</option> : null}
+                    {it.grade && !GRADE_OPTIONS.some((g) => g.label === normGradeLabel(it.grade)) && !normGradeLabel(it.grade).startsWith('отлично') && !normGradeLabel(it.grade).startsWith('хорошо') && !normGradeLabel(it.grade).startsWith('удовлетвор') && !normGradeLabel(it.grade).startsWith('неудовлетвор') ? <option value={it.grade}>{it.grade}</option> : null}
+                    {it.grade && /^(отлично|хорошо|удовлетворительно|неудовлетворительно|зачтено)$/.test(it.grade) ? <option value={it.grade}>{it.grade}</option> : null}
                   </select>
                 </td>
                 <td class="act">
@@ -322,7 +361,134 @@ function DiaryEditor(props: { flow: Flow; items: DiaryItem[]; schedule: Schedule
           <Icon name="plus" size={15} /> Добавить строку
         </button>
       </div>
-      <p class="table-hint">Даты в дневнике можно поправить вручную, а оценку выбрать из списка.</p>
+      <p class="table-hint">Даты в дневнике можно поправить вручную, а оценку выбрать из списка или проставить сразу всем записям.</p>
+    </>
+  );
+}
+
+// ── табель практики ─────────────────────────────────────────────────────────
+
+function TabyelEditor(props: { flow: Flow; student: StudentRecord; onChange: (patch: Partial<StudentRecord>) => void }) {
+  const { flow, student, onChange } = props;
+  const months = useMemo(() => monthsBetween(flow.periodFrom, flow.periodTo), [flow.periodFrom, flow.periodTo]);
+  const [sel, setSel] = useState(0);
+  const idx = Math.min(sel, Math.max(0, months.length - 1));
+  const month = months[idx];
+
+  if (!month) {
+    return (
+      <p class="table-hint tabyel-empty">
+        Укажите период практики в разделе «Практика» — после этого появится табель по дням.
+      </p>
+    );
+  }
+
+  const marks = student.tabyelMarks || {};
+  const row = tabyelStudentRow(student, flow, month.year, month.month);
+  const singleMonth = months.length === 1;
+  const total = tabyelRowTotal(row, singleMonth, student.characteristic.attendDays);
+  const manualCount = row.marks.filter((c) => c.manual).length;
+
+  const setMark = (iso: string, value: string) => {
+    const next = { ...marks };
+    const cell = row.marks.find((m) => m.iso === iso);
+    const def = cell && cell.inPeriod && cell.workday ? 'X' : '';
+    if (value === def) delete next[iso];
+    else next[iso] = value;
+    onChange({ tabyelMarks: next });
+  };
+  const resetMonth = () => {
+    const next = { ...marks };
+    for (const c of row.marks) delete next[c.iso];
+    onChange({ tabyelMarks: next });
+  };
+  const emptyMonth = () => {
+    const next = { ...marks };
+    for (const c of row.marks) {
+      if (!c.inPeriod) continue;
+      if (c.workday) next[c.iso] = '';
+      else delete next[c.iso];
+    }
+    onChange({ tabyelMarks: next });
+  };
+
+  return (
+    <>
+      <div class="tabyel-top">
+        {months.length > 1 ? (
+          <div class="tabyel-months" role="group" aria-label="Месяц табеля">
+            {months.map((m, i) => (
+              <button
+                type="button"
+                class={`month-chip${i === idx ? ' is-on' : ''}`}
+                key={`${m.year}-${m.month}`}
+                onClick={() => setSel(i)}
+              >
+                {monthTitle(m.year, m.month)}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <span class="tabyel-month">{monthTitle(month.year, month.month)}</span>
+        )}
+        <span class="tabyel-total">Итого дней: <b>{total}</b></span>
+      </div>
+
+      <div class="table-wrap tabyel-wrap">
+        <table class="ed tabyel-table">
+          <thead>
+            <tr>
+              <th class="tabyel-th tabyel-th--num">День</th>
+              {row.marks.map((c) => (
+                <th class={`tabyel-th${c.inPeriod ? '' : ' is-out'}`} key={c.iso} title={c.iso}>
+                  {Number(c.iso.slice(8))}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="tabyel-td tabyel-td--num">Отметка</td>
+              {row.marks.map((c) => {
+                const day = Number(c.iso.slice(8));
+                return (
+                  <td class={`tabyel-td${c.inPeriod ? '' : ' is-out'}`} key={c.iso}>
+                    <select
+                      class="tabyel-sel"
+                      data-mark={c.mark || 'empty'}
+                      value={c.mark}
+                      disabled={!c.inPeriod}
+                      aria-label={`${day} ${monthTitle(month.year, month.month)}`}
+                      onChange={(e) => setMark(c.iso, text(e))}
+                    >
+                      <option value="">—</option>
+                      {TAYBEL_MARKS.map((mk) => (
+                        <option value={mk} key={mk}>{mk}</option>
+                      ))}
+                    </select>
+                  </td>
+                );
+              })}
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="table-actions">
+        <button class="btn btn--soft btn--sm" type="button" onClick={resetMonth} title="Вернуть автоматические отметки X по рабочим дням">
+          <Icon name="refresh" size={15} /> Как в календаре
+        </button>
+        <button class="btn btn--soft btn--sm" type="button" onClick={emptyMonth} title="Снять все отметки за выбранный месяц">
+          <Icon name="x" size={15} /> Очистить месяц
+        </button>
+        <span class="mini-note tabyel-manual">
+          {manualCount ? `Ручных отметок: ${manualCount}` : 'Пока по календарю: рабочие дни — X'}
+        </span>
+      </div>
+      <p class="table-hint">
+        Отработанные дни практической подготовки отмечаются символом (X, V, + и пр.), неотработанные дни без уважительной причины — символом (-, Н),
+        больничный лист — (БЛ), дни с применением электронного обучения (Э). Итог считается по отметкам X, V, +.
+      </p>
     </>
   );
 }
@@ -675,6 +841,15 @@ export function StudentEditor(props: {
 
       <SectionCard
         no={no(4)}
+        id="sec-tabyel"
+        title="Табель практики"
+        desc="Отметки по дням месяца: X, V, + — отработано; -, Н — пропуск; БЛ — больничный; Э — электронное обучение."
+      >
+        <TabyelEditor flow={flow} student={student} onChange={onChange} />
+      </SectionCard>
+
+      <SectionCard
+        no={no(5)}
         id="sec-attestation"
         title="Аттестационный лист"
         desc="Оценки профессиональных и общих компетенций от 2 до 5. Средний балл считается автоматически."
@@ -685,17 +860,10 @@ export function StudentEditor(props: {
           onChangePk={(pkGrades) => onChange({ pkGrades })}
           onChangeOk={(okGrades) => onChange({ okGrades })}
         />
-        <label class="check-toggle">
-          <input type="checkbox" checked={student.onReview} onChange={(e) => onChange({ onReview: (e.currentTarget as HTMLInputElement).checked })} />
-          <span>
-            <b>Пометить как «на проверку»</b>
-            <small>В аттестационном листе и характеристике появится строка «Заполнено студентом — на проверку руководителю практики».</small>
-          </span>
-        </label>
       </SectionCard>
 
       <SectionCard
-        no={no(5)}
+        no={no(6)}
         id="sec-characteristic"
         title="Характеристика"
         desc="Выходы и пропуски, оценка, замечания и особые показатели."

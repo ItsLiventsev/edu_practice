@@ -5,10 +5,11 @@ import {
   caption,
   choiceParagraph,
   collegeHeader,
+  CONTENT_W,
+  fitUnderscores,
   newDocument,
+  oneLineFio,
   P,
-  reviewNote,
-  signatureLine,
   tr,
 } from './common';
 import type { TextRun } from 'docx';
@@ -41,12 +42,12 @@ export function buildCharacteristicDocument(ctx: DocContext) {
     .filter(Boolean);
   const specialParas = specialLines.length
     ? specialLines.map((line) => P([tr(line, { size: 24 })], { align: 'both', firstLine: 567, before: 60 }))
-    : [P([tr('________________________________________________________________________________', { size: 24 })], { before: 80 })];
+    : [P([tr(fitUnderscores(CONTENT_W, 24, 78), { size: 24, noWrap: true })], { before: 80, keepLines: true })];
 
   const children = [
     ...collegeHeader(),
     P([tr('ХАРАКТЕРИСТИКА', { size: 28, bold: true })], { align: 'center', before: 260, after: 160 }),
-    P([tr(student.fio || '________________________________', { size: 24 })], { before: 80, keepNext: true }),
+    P([tr(student.fio?.trim() ? oneLineFio(student.fio) : '________________________________', { size: 24, noWrap: !!student.fio?.trim() })], { before: 80, keepNext: true, keepLines: true }),
     P(
       [tr(`${verb} ${kindAccusative(flow.kind)} практику в ${org.name || '________________________________'}, ${org.position || 'практикант'}`, { size: 24 })],
       { before: 100, keepNext: true },
@@ -74,11 +75,17 @@ export function buildCharacteristicDocument(ctx: DocContext) {
     P([tr('Особые показатели и характеристики:', { size: 24 })], { before: 160, keepNext: true }),
     ...specialParas,
     P([tr(`Руководитель ${kindGenitive(flow.kind)} практики от Организации`, { size: 24 })], { before: 300, keepNext: true }),
-    P([tr(`________________ / ${org.supervisor || '________________'}/`, { size: 24 })], { before: 160, keepNext: true }),
+    P(
+      [
+        tr(fitUnderscores(2200, 24, 16), { size: 24, noWrap: true }),
+        tr(' / ', { size: 24, noWrap: true }),
+        tr(org.supervisor?.trim() ? oneLineFio(org.supervisor) : '________________', { size: 24, noWrap: true }),
+        tr('/', { size: 24, noWrap: true }),
+      ],
+      { before: 160, keepNext: true, keepLines: true },
+    ),
     P([tr('М.П.', { size: 24 })], { before: 140 }),
   ];
-
-  if (ctx.role === 'student' && student.onReview) children.push(reviewNote());
 
   return newDocument([{ children }], `Характеристика — ${student.fio}`);
 }

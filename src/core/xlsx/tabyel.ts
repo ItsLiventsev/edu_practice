@@ -20,11 +20,67 @@ export interface TabyelResult {
   sheets: TabyelSheetInfo[];
 }
 
+export interface TabyelCellInfo {
+  iso: string;
+  /** Отметка: «X», «V», «+», «-», «Н», «БЛ», «Э» или пусто. */
+  mark: string;
+  /** Отметка выставлена вручную. */
+  manual: boolean;
+  /** День входит в период практики. */
+  inPeriod: boolean;
+  /** Рабочий день по календарю. */
+  workday: boolean;
+}
+
+export interface TabyelStudentRow {
+  studentId: string;
+  fio: string;
+  marks: TabyelCellInfo[];
+  /** Отработано дней (отметки X, V, +). */
+  worked: number;
+  /** Итог для колонки «Итого дней». */
+  total: number;
+}
+
+export interface TabyelSheetModel {
+  sheetName: string;
+  orgName: string;
+  orgSupervisor: string;
+  year: number;
+  month: number;
+  daysInMonth: number;
+  students: TabyelStudentRow[];
+  /** Какие ручные отметки есть в листе (для легенды/подсказки). */
+  manualMarks: string[];
+}
+
+export interface TabyelModel {
+  flow: Flow;
+  sheets: TabyelSheetModel[];
+}
+
+/** Отметки табеля и их расшифровка (как в примечании к бланку). */
+export const TABYEL_MARK_LABELS: { mark: string; label: string }[] = [
+  { mark: 'X', label: 'Отработано — X' },
+  { mark: 'V', label: 'Отработано — V' },
+  { mark: '+', label: 'Отработано — +' },
+  { mark: '-', label: 'Не отработано без уважительной причины — -' },
+  { mark: 'Н', label: 'Не отработано без уважительной причины — Н' },
+  { mark: 'БЛ', label: 'Больничный лист — БЛ' },
+  { mark: 'Э', label: 'Электронное обучение — Э' },
+];
+
+const WORKED_MARKS = new Set(['X', 'V', '+']);
+
+export function isWorkedMark(mark: string): boolean {
+  return WORKED_MARKS.has(String(mark || '').trim().toUpperCase());
+}
+
 function normOrg(name: string): string {
   return (name || '').trim().toLowerCase().replace(/\s+/g, ' ');
 }
 
-function groupByOrg(students: StudentRecord[]): { orgName: string; orgKey: string; supervisor: string; students: StudentRecord[] }[] {
+export function groupByOrg(students: StudentRecord[]): { orgName: string; orgKey: string; supervisor: string; students: StudentRecord[] }[] {
   const map = new Map<string, { orgName: string; orgKey: string; supervisor: string; students: StudentRecord[] }>();
   for (const st of students) {
     const name = (st.organization.name || '').trim();
@@ -44,14 +100,76 @@ function groupByOrg(students: StudentRecord[]): { orgName: string; orgKey: strin
   return [...map.values()].sort((a, b) => a.orgName.localeCompare(b.orgName, 'ru'));
 }
 
-function makeTabyelSheet(
-  flow: Flow,
-  orgName: string,
-  orgSupervisor: string,
-  orgStudents: StudentRecord[],
-  year: number,
-  month: number,
-): XlsxSheet {
+/** Отметка студента на дату: ручная, иначе «X» для рабочего дня в периоде. */
+export function tabyelMarkFor(st: StudentRecord, flow: Flow, iso: string): { mark: string; manual: boolean } {
+  const marks = st.tabyelMarks || {};
+  if (Object.prototype.hasOwnProperty.call(marks, iso)) return { mark: marks[iso] || '', manual: true };
+  const inPeriod = compareIso(iso, flow.periodFrom || '0000-01-01') >= 0 && compareIso(iso, flow.periodTo || '9999-12-31') <= 0;
+  return { mark: inPeriod && isWorkday(iso) ? 'X' : '', manual: false };
+}
+
+/** Все дни месяца с отметками одного студента (для редактора и табеля). */
+export function tabyelStudentRow(st: StudentRecord, flow: Flow, year: number, month: number): TabyelStudentRow {
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const marks: TabyelCellInfo[] = [];
+  let worked = 0;
+  for (let d = 1; d <= TAYBEL_DAY_COUNT; d++) {
+    const iso = isoDate(year, month, d);
+    const inMonth = d <= daysInMonth;
+    const inPeriod =
+      inMonth &&
+      compareIso(iso, flow.periodFrom || '0000-01-01') >= 0 &&
+      compareIso(iso, flow.periodTo || '9999-12-31') <= 0;
+    const workday = inMonth && isWorkday(iso);
+    const m = inMonth ? tabyelMarkFor(st, flow, iso) : { mark: '', manual: false };
+    if (isWorkedMark(m.mark)) worked++;
+    marks.push({ iso, mark: m.mark, manual: m.manual, inPeriod, workday });
+  }
+  return { studentId: st.id, fio: st.fio, marks, worked, total: worked };
+}
+
+/** Итог по строке: при ручных отметках — по ним, иначе можно опереться на «Выходов на практику». */
+export function tabyelRowTotal(row: TabyelStudentRow, singleMonth: boolean, attendDays: number | null | undefined): number {
+  const hasManual = row.marks.some((m) => m.manual);
+  const n = attendDays == null ? null : Number(attendDays);
+  if (!hasManual && singleMonth && n != null && Number.isFinite(n)) return n;
+  return row.worked;
+}
+
+/** Модель табеля: те же листы и отметки, что попадут в XLSX. */
+export function buildTabyelModel(flow: Flow, students: StudentRecord[]): TabyelModel {
+  const months = monthsBetween(flow.periodFrom, flow.periodTo);
+  const singleMonth = months.length === 1;
+  const groups = groupByOrg(students);
+  const sheets: TabyelSheetModel[] = [];
+  for (const m of months) {
+    for (const g of groups) {
+      const sorted = [...g.students].sort((a, b) => a.fio.localeCompare(b.fio, 'ru'));
+      const rows = sorted.map((st) => {
+        const row = tabyelStudentRow(st, flow, m.year, m.month);
+        row.total = tabyelRowTotal(row, singleMonth, st.characteristic.attendDays);
+        return row;
+      });
+      const manual = new Set<string>();
+      for (const r of rows) for (const c of r.marks) if (c.manual && c.mark) manual.add(c.mark);
+      const shortOrg = g.orgName.replace(/«|»|"/g, '').trim().slice(0, 18).trim() || 'Организация';
+      sheets.push({
+        sheetName: `${shortOrg} ${monthTitle(m.year, m.month).replace(' г.', '')}`,
+        orgName: g.orgName,
+        orgSupervisor: g.supervisor,
+        year: m.year,
+        month: m.month,
+        daysInMonth: new Date(Date.UTC(m.year, m.month, 0)).getUTCDate(),
+        students: rows,
+        manualMarks: [...manual],
+      });
+    }
+  }
+  return { flow, sheets };
+}
+
+function makeTabyelSheet(flow: Flow, s: TabyelSheetModel): XlsxSheet {
+  const { orgName, orgSupervisor, year, month } = s;
   const rows: XlsxRow[] = [];
   const push = (r: number, ht: number | undefined, cells: XlsxRow['cells']) => {
     rows[r - 1] = { ht, cells };
@@ -80,33 +198,17 @@ function makeTabyelSheet(
   headerCells[TAYBEL_TOTAL_COL] = { text: 'Итого дней', style: STYLE.header };
   push(9, 34, headerCells);
 
-  const period = monthsBetween(flow.periodFrom, flow.periodTo);
-  const singleMonth = period.length === 1;
-  const sorted = [...orgStudents].sort((a, b) => a.fio.localeCompare(b.fio, 'ru'));
   let r = 10;
-  sorted.forEach((st, i) => {
-    const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  s.students.forEach((row, i) => {
     const cells: XlsxRow['cells'] = {
       1: { num: i + 1, style: STYLE.day },
-      2: { text: st.fio || 'Без ФИО', style: STYLE.fio },
+      2: { text: row.fio || 'Без ФИО', style: STYLE.fio },
     };
-    let marks = 0;
     for (let d = 1; d <= TAYBEL_DAY_COUNT; d++) {
       const col = TAYBEL_FIRST_DAY_COL + d - 1;
-      let text = '';
-      if (d <= daysInMonth) {
-        const iso = isoDate(year, month, d);
-        const inPeriod = compareIso(iso, flow.periodFrom || '0000-01-01') >= 0 && compareIso(iso, flow.periodTo || '9999-12-31') <= 0;
-        if (inPeriod && isWorkday(iso)) {
-          text = 'X';
-          marks++;
-        }
-      }
-      cells[col] = { text, style: STYLE.day };
+      cells[col] = { text: row.marks[d - 1]?.mark || '', style: STYLE.day };
     }
-    const override = st.characteristic.attendDays;
-    const total = singleMonth && override != null && Number.isFinite(Number(override)) ? Number(override) : marks;
-    cells[TAYBEL_TOTAL_COL] = { num: total, style: STYLE.total };
+    cells[TAYBEL_TOTAL_COL] = { num: row.total, style: STYLE.total };
     push(r, 22, cells);
     r++;
   });
@@ -143,11 +245,8 @@ function makeTabyelSheet(
     { min: TAYBEL_TOTAL_COL, max: TAYBEL_TOTAL_COL, width: 9 },
   ];
 
-  const shortOrg = orgName.replace(/«|»|"/g, '').trim().slice(0, 18).trim() || 'Организация';
-  const sheetName = `${shortOrg} ${monthTitle(year, month).replace(' г.', '')}`;
-
   return {
-    name: sheetName,
+    name: s.sheetName,
     landscape: true,
     cols,
     rows,
@@ -167,16 +266,14 @@ export function buildTabyelWorkbook(flow: Flow, students: StudentRecord[]): Taby
     throw new Error('Для табеля укажите период практики: дату начала и дату окончания');
   }
   if (!students.length) throw new Error('В пакете нет студентов для табеля');
-  const months = monthsBetween(flow.periodFrom, flow.periodTo);
-  const groups = groupByOrg(students);
-  const sheets: XlsxSheet[] = [];
-  const infos: TabyelSheetInfo[] = [];
-  for (const m of months) {
-    for (const g of groups) {
-      const sheet = makeTabyelSheet(flow, g.orgName, g.supervisor, g.students, m.year, m.month);
-      sheets.push(sheet);
-      infos.push({ sheetName: sheet.name, orgName: g.orgName, year: m.year, month: m.month, studentsCount: g.students.length });
-    }
-  }
+  const model = buildTabyelModel(flow, students);
+  const sheets = model.sheets.map((s) => makeTabyelSheet(flow, s));
+  const infos: TabyelSheetInfo[] = model.sheets.map((s) => ({
+    sheetName: s.sheetName,
+    orgName: s.orgName,
+    year: s.year,
+    month: s.month,
+    studentsCount: s.students.length,
+  }));
   return { data: buildXlsx(sheets), sheets: infos };
 }

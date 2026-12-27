@@ -199,7 +199,6 @@ export function mergeRoster(file: ProjectState, text: string): { file: ProjectSt
     if (!key || existing.has(key)) continue;
     existing.add(key);
     const st = createStudent(file.flow, row.fio);
-    st.onReview = file.role === 'student';
     if (row.organization) {
       st.organization = { ...st.organization, ...row.organization };
     }
@@ -267,7 +266,6 @@ export function demoFile(): ProjectState {
     grade: 'отлично',
     special: 'Выполняет задания вовремя, ответственный.',
   };
-  st.onReview = false;
 
   const st2 = createStudent(flow, 'Ашхатоян Арина Арамовна');
   st2.organization = {
@@ -286,7 +284,6 @@ export function demoFile(): ProjectState {
     grade: 'отлично',
     special: 'Ответственно подходит к выполнению заданий.',
   };
-  st2.onReview = false;
 
   file.students = [st, st2];
   file.activeStudentId = st.id;

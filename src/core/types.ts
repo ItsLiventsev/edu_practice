@@ -42,6 +42,10 @@ export interface Characteristic {
   special: string;
 }
 
+/** Отметки в табеле прохождения практики (как в примечании к бланку). */
+export const TAYBEL_MARKS = ['X', 'V', '+', '-', 'Н', 'БЛ', 'Э'] as const;
+export type TabyelMark = (typeof TAYBEL_MARKS)[number];
+
 export interface StudentRecord {
   id: string;
   fio: string;
@@ -54,7 +58,8 @@ export interface StudentRecord {
   pkGrades: Record<string, number | null>;
   okGrades: Record<string, number | null>;
   characteristic: Characteristic;
-  onReview: boolean;
+  /** Ручные отметки табеля: ISO-дата → символ (X, Н, БЛ, Э …). */
+  tabyelMarks?: Record<string, string>;
   updatedAt: number;
 }
 
@@ -104,7 +109,7 @@ export type DocKind = 'assignment' | 'diary' | 'attestation' | 'characteristic';
 export interface DocContext {
   flow: Flow;
   student: StudentRecord;
-  /** Роль, из-под которой собирается документ: у студента черновики получают пометку «на проверку». */
+  /** Роль, под которой собирается документ. */
   role: Role;
 }
 

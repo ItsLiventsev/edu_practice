@@ -2,12 +2,14 @@ import { fmtLong, fmtRange, periodDot } from '../dates';
 import type { DocContext } from '../types';
 import {
   collegeHeader,
+  NBSP,
   newDocument,
   P,
   row,
   table,
   tc,
   tr,
+  type Align,
 } from './common';
 
 /** Поля страницы как в образце индивидуального задания. */
@@ -18,23 +20,53 @@ const SIZE_TABLE = 24; // 12 pt
 const SIZE_CAPTION = 16; // 8 pt
 const SIZE_SIGN = 24; // 12 pt
 
-function underscoresFor(value: string, total = 67, min = 10): string {
-  return '_'.repeat(Math.max(min, total - value.trim().length));
+/** Колонка значения (twips), внутренние отступы ячейки по горизонтали (90+90). */
+const VALUE_COL = 8542;
+const VALUE_AVAIL = VALUE_COL - 180;
+/** Колонка номера (twips). */
+const NUM_COL = 766;
+/** Ширина страницы под текст (twips): 11910 − 221 − 1298. */
+const PAGE_TEXT_W = 11910 - 221 - 1298;
+
+/** Сколько подчёркиваний «_» поставить, чтобы значение не вылезало за строку. */
+function underlinesFor(value: string, size: number, available: number): string {
+  const text = value.trim();
+  if (text) return '_'.repeat(Math.max(8, Math.floor(available / 8.4) - text.length));
+  return '_'.repeat(Math.max(10, Math.floor((available * 0.8) / 8.4)));
 }
 
-function blankLine(len = 40): string {
-  return '_'.repeat(len);
+function u(text: string, size = SIZE_FIELD) {
+  return tr(text.trim(), { size, underline: true });
+}
+
+/** «подпись + подчёркнутое значение» одной строкой; длинное значение переносится целыми словами. */
+function fieldLine(label: string, value: string, opts: {
+  size?: number;
+  tail?: boolean;
+  available?: number;
+  align?: Align;
+  before?: number;
+  keepNext?: boolean;
+  indentLeft?: number;
+} = {}) {
+  const size = opts.size ?? SIZE_FIELD;
+  const avail = opts.available ?? VALUE_AVAIL;
+  const shown = value.trim();
+  const runs = shown
+    ? [tr(label, { size }), u(shown, size)]
+    : [tr(label, { size }), tr(underlinesFor('', size, avail * 0.6), { size, underline: true, noWrap: true })];
+  return P(runs, { align: opts.align, before: opts.before, keepNext: opts.keepNext, indentLeft: opts.indentLeft });
 }
 
 /**
  * Индивидуальное задание — строго по образцу:
  * безрамочная таблица полей 1–11, подписи под ФИО отдельной строкой,
- * значения подчёркнуты, после ФИО — нижнее подчёркивание,
+ * значения подчёркнуты, после ФИО — подчёркивание на всю строку,
  * таблица календарного плана в рамке и блок подписей.
  */
 export function buildAssignmentDocument(ctx: DocContext) {
   const { flow, student } = ctx;
-  const fullName = student.fio.trim();
+  const fullName = student.fio.trim().replace(/\s+/g, ' ');
   const orgName = student.organization.name.trim();
   const kind = flow.kind;
 
@@ -43,16 +75,21 @@ export function buildAssignmentDocument(ctx: DocContext) {
   // ── таблица 1: поля 1–11 (без рамок) ────────────────────────────────────
   const rows = [];
 
-  // 1. ФИО + нижнее подчёркивание (как в образце)
+  // 1. ФИО — одной строкой (неразрывные пробелы), подчёркнуто;
+  //    нижнее подчёркивание — отдельной строкой в том же абзаце, но НЕРАЗРЫВНОЙ полосой.
+  //    Если ФИО длиннее строки, Word переносит его, но никогда не рвёт посередине слова,
+  //    а линия под ним остаётся сплошной.
+  const fioText = fullName || '_'.repeat(15);
+  // Оценка длины ФИО в подчёркиваниях 12 pt: 1 подчёркивание ≈ 8.4 twips, 14 pt-символ ≈ 10 twips.
+  const fioLen = fioText.length;
+  const tailCount = Math.max(6, Math.floor(VALUE_AVAIL / 8.4) - Math.ceil(fioLen * 1.15) - 2);
   rows.push(
     row(
       [
-        tc(766, [num('1.')]),
-        tc(8542, [
-          P([
-            tr(fullName || blankLine(40), { size: SIZE_FIELD, underline: true }),
-            tr(underscoresFor(fullName), { size: SIZE_TABLE }),
-          ]),
+        tc(NUM_COL, [num('1.')]),
+        tc(VALUE_COL, [
+          P([tr(fioText, { size: SIZE_FIELD, underline: true, noWrap: true })], { keepNext: true, keepLines: true }),
+          P([tr('_'.repeat(tailCount), { size: SIZE_TABLE, noWrap: true })], { keepLines: true }),
         ]),
       ],
       { height: 319 },
@@ -61,44 +98,39 @@ export function buildAssignmentDocument(ctx: DocContext) {
   rows.push(
     row(
       [
-        tc(766, [P([tr('')])]),
-        tc(8542, [P([tr('(ФИО обучающегося)', { size: SIZE_CAPTION })], { align: 'center' })]),
+        tc(NUM_COL, [P([tr('')])]),
+        tc(VALUE_COL, [P([tr('(ФИО обучающегося)', { size: SIZE_CAPTION })], { align: 'center' })]),
       ],
       { height: 191 },
     ),
   );
 
-  // 2. Группа и курс — значения подчёркнуты
+  // 2. Группа и курс
   rows.push(
     row(
       [
-        tc(766, [num('2.')]),
-        tc(8542, [
+        tc(NUM_COL, [num('2.')]),
+        tc(VALUE_COL, [
           P([
             tr('Группа ', { size: SIZE_FIELD }),
-            tr(flow.group.trim() || '__________', { size: SIZE_FIELD, underline: true }),
+            tr(flow.group.trim() || '__________', { size: SIZE_FIELD, underline: true, noWrap: true }),
             tr(' Курс ', { size: SIZE_FIELD }),
-            tr(flow.course.trim() || '____', { size: SIZE_FIELD, underline: true }),
+            tr(flow.course.trim() || '____', { size: SIZE_FIELD, underline: true, noWrap: true }),
             tr(' ', { size: SIZE_FIELD }),
-          ]),
+          ], { keepLines: true }),
         ]),
       ],
       { height: 321 },
     ),
   );
 
-  // 3. Специальность/профессия — значение подчёркнуто
+  // 3. Специальность/профессия
   const specVal = `${flow.specialtyCode} ${flow.specialtyName}`.trim();
   rows.push(
     row(
       [
-        tc(766, [num('3.')]),
-        tc(8542, [
-          P([
-            tr('Специальность/профессия ', { size: SIZE_FIELD }),
-            tr(specVal || blankLine(50), { size: SIZE_FIELD, underline: true }),
-          ]),
-        ]),
+        tc(NUM_COL, [num('3.')]),
+        tc(VALUE_COL, [fieldLine('Специальность/профессия ', specVal)]),
       ],
       { height: 321 },
     ),
@@ -108,14 +140,10 @@ export function buildAssignmentDocument(ctx: DocContext) {
   rows.push(
     row(
       [
-        tc(766, [num('4.')]),
-        tc(8542, [
-          P([tr('Место прохождения практики (образовательная организация/', { size: SIZE_FIELD })]),
-          P([
-            tr('Организация) ', { size: SIZE_FIELD }),
-            tr(orgName || blankLine(45), { size: SIZE_FIELD, underline: true }),
-            tr(' ', { size: SIZE_FIELD }),
-          ]),
+        tc(NUM_COL, [num('4.')]),
+        tc(VALUE_COL, [
+          P([tr('Место прохождения практики (образовательная организация/', { size: SIZE_FIELD })], { keepNext: true }),
+          fieldLine('Организация) ', orgName, { before: 0 }),
         ]),
       ],
       { height: 643 },
@@ -123,16 +151,14 @@ export function buildAssignmentDocument(ctx: DocContext) {
   );
 
   // Пустая строка после поля 4 (как в образце)
-  rows.push(
-    row([tc(766, [P([tr('')])]), tc(8542, [P([tr('')])])], { height: 308 }),
-  );
+  rows.push(row([tc(NUM_COL, [P([tr('')])]), tc(VALUE_COL, [P([tr('')])])], { height: 308 }));
 
   // 5. Вид практики — подчёркивается выбранный вариант
   rows.push(
     row(
       [
-        tc(766, [num('5.')]),
-        tc(8542, [
+        tc(NUM_COL, [num('5.')]),
+        tc(VALUE_COL, [
           P(
             [
               tr('Вид практики (', { size: SIZE_FIELD }),
@@ -150,94 +176,57 @@ export function buildAssignmentDocument(ctx: DocContext) {
     ),
   );
 
-  // 6. Профессиональный модуль — значение подчёркнуто
+  // 6. Профессиональный модуль
   const pmVal = `${flow.pmCode} ${flow.pmName}`.trim();
   rows.push(
     row(
       [
-        tc(766, [num('6.')]),
-        tc(8542, [
-          P(
-            [
-              tr('Наименование профессионального модуля ', { size: SIZE_FIELD }),
-              tr(pmVal || blankLine(50), { size: SIZE_FIELD, underline: true }),
-            ],
-            { align: 'both' },
-          ),
-        ]),
+        tc(NUM_COL, [num('6.')]),
+        tc(VALUE_COL, [fieldLine('Наименование профессионального модуля ', pmVal, { align: 'both' })]),
       ],
       { height: 321 },
     ),
   );
 
-  // 7. Тема индивидуального задания — значение подчёркнуто
+  // 7. Тема индивидуального задания
   rows.push(
     row(
       [
-        tc(766, [num('7.')]),
-        tc(8542, [
-          P(
-            [
-              tr('Тема индивидуального задания: ', { size: SIZE_FIELD }),
-              tr(student.topic.trim() || blankLine(70), { size: SIZE_FIELD, underline: true }),
-            ],
-            { align: 'both' },
-          ),
-        ]),
+        tc(NUM_COL, [num('7.')]),
+        tc(VALUE_COL, [fieldLine('Тема индивидуального задания: ', student.topic, { align: 'both' })]),
       ],
       { height: 628 },
     ),
   );
 
-  // 8. Краткое содержание — значение подчёркнуто
+  // 8. Краткое содержание
   rows.push(
     row(
       [
-        tc(766, [num('8.')]),
-        tc(8542, [
-          P(
-            [
-              tr('Краткое содержание: ', { size: SIZE_FIELD }),
-              tr(student.summary.trim() || blankLine(70), { size: SIZE_FIELD, underline: true }),
-            ],
-            { align: 'both' },
-          ),
-        ]),
+        tc(NUM_COL, [num('8.')]),
+        tc(VALUE_COL, [fieldLine('Краткое содержание: ', student.summary, { align: 'both' })]),
       ],
       { height: 952 },
     ),
   );
 
-  // 9. Период — значение подчёркнуто
+  // 9. Период
   rows.push(
     row(
       [
-        tc(766, [num('9.')]),
-        tc(8542, [
-          P([
-            tr('Период проведения практики ', { size: SIZE_FIELD }),
-            tr(periodDot(flow.periodFrom, flow.periodTo) || 'с ____________ по ____________', {
-              size: SIZE_FIELD,
-              underline: true,
-            }),
-          ]),
-        ]),
+        tc(NUM_COL, [num('9.')]),
+        tc(VALUE_COL, [fieldLine('Период проведения практики ', periodDot(flow.periodFrom, flow.periodTo))]),
       ],
       { height: 319 },
     ),
   );
 
-  // 10. Объём часов — значение подчёркнуто
+  // 10. Объём часов
   rows.push(
     row(
       [
-        tc(766, [num('10.')]),
-        tc(8542, [
-          P([
-            tr('Объем часов практики ', { size: SIZE_FIELD }),
-            tr(`${flow.hours || '____'} часов`, { size: SIZE_FIELD, underline: true }),
-          ]),
-        ]),
+        tc(NUM_COL, [num('10.')]),
+        tc(VALUE_COL, [fieldLine('Объем часов практики ', `${flow.hours || '____'} часов`)]),
       ],
       { height: 321 },
     ),
@@ -247,14 +236,14 @@ export function buildAssignmentDocument(ctx: DocContext) {
   rows.push(
     row(
       [
-        tc(766, [num('11.')]),
-        tc(8542, [P([tr('Календарный план проведения практики', { size: SIZE_FIELD })])]),
+        tc(NUM_COL, [num('11.')]),
+        tc(VALUE_COL, [P([tr('Календарный план проведения практики', { size: SIZE_FIELD })])]),
       ],
       { height: 316 },
     ),
   );
 
-  const mainTable = table([766, 8542], rows, { borders: false, align: 'left' });
+  const mainTable = table([NUM_COL, VALUE_COL], rows, { borders: false, align: 'left' });
 
   // ── таблица 2: календарный план (в рамке) ───────────────────────────────
   const planCols = [554, 5975, 2552];
@@ -285,34 +274,33 @@ export function buildAssignmentDocument(ctx: DocContext) {
   const planTable = table(planCols, planRows, { borders: true, align: 'left', indent: 412 });
 
   // ── блок подписей ───────────────────────────────────────────────────────
+  // Все подчёркивания — неразрывные полосы «_» (noWrap), каждая строка держится целиком.
+  const SIGN_W = PAGE_TEXT_W - 402 - 200; // доступная ширина после отступа блока подписей
+  const LONG_LINE = '_'.repeat(Math.floor((PAGE_TEXT_W - 402) / 8.4) - 1);
+
+  const fioInline = P(
+    [
+      tr('Обучающийся ', { size: SIZE_SIGN }),
+      tr(fullName || '_'.repeat(20), { size: SIZE_SIGN, underline: true, noWrap: true }),
+      tr(' ', { size: SIZE_SIGN }),
+      tr('_'.repeat(Math.max(8, Math.floor((SIGN_W - fullName.length * 8.4 - 14 * 8.4) / 8.4))), {
+        size: SIZE_SIGN,
+        noWrap: true,
+      }),
+    ],
+    { before: 100, indentLeft: 402, keepNext: true, keepLines: true },
+  );
+
   const signChildren = [
-    P([tr('С программой практики ознакомлен:', { size: SIZE_SIGN })], {
-      before: 200,
-      indentLeft: 402,
-      keepNext: true,
-    }),
-    P(
-      [
-        tr('Обучающийся ', { size: SIZE_SIGN }),
-        tr(fullName || '____________________', { size: SIZE_SIGN, underline: true }),
-        tr(`  ${'_'.repeat(22)}`, { size: SIZE_SIGN }),
-      ],
-      { before: 100, indentLeft: 402, keepNext: true },
-    ),
-    P(
-      [
-        tr('ФИО', { size: 20 }),
-        tr(' '.repeat(46), { size: 20 }),
-        tr('подпись', { size: 20 }),
-      ],
-      { indentLeft: 2300 },
-    ),
+    P([tr('С программой практики ознакомлен:', { size: SIZE_SIGN })], { before: 200, indentLeft: 402, keepNext: true }),
+    fioInline,
+    P([tr('ФИО', { size: 20 }), tr(' '.repeat(46), { size: 20 }), tr('подпись', { size: 20 })], { indentLeft: 2300 }),
     P(
       [
         tr('Дата сдачи отчета по практике ', { size: SIZE_SIGN }),
-        tr(fmtLong(flow.periodTo) || '«____» ______________ 20___ г.', { size: SIZE_SIGN, underline: true }),
+        tr(fmtLong(flow.periodTo) || '«____» ______________ 20___ г.', { size: SIZE_SIGN, underline: true, noWrap: true }),
       ],
-      { before: 140, indentLeft: 402 },
+      { before: 140, indentLeft: 402, keepLines: true },
     ),
     P(
       [
@@ -320,36 +308,31 @@ export function buildAssignmentDocument(ctx: DocContext) {
         tr('выполнено', { size: SIZE_SIGN, underline: true }),
         tr(' / не выполнено', { size: SIZE_SIGN }),
       ],
-      { before: 100, indentLeft: 402 },
+      { before: 100, indentLeft: 402, keepLines: true },
     ),
-    P([tr('Замечания и предложения руководителя практики:', { size: SIZE_SIGN })], {
-      before: 160,
-      indentLeft: 402,
-      keepNext: true,
-    }),
-    P([tr('_'.repeat(94), { size: SIZE_SIGN })], { before: 100, indentLeft: 402 }),
-    P([tr('_'.repeat(94), { size: SIZE_SIGN })], { before: 40, indentLeft: 402 }),
+    P([tr('Замечания и предложения руководителя практики:', { size: SIZE_SIGN })], { before: 160, indentLeft: 402, keepNext: true }),
+    // две линии для замечаний — цельные, не рвутся на следующую строку
+    P([tr(LONG_LINE, { size: SIZE_SIGN, noWrap: true })], { before: 100, indentLeft: 402, keepLines: true }),
+    P([tr(LONG_LINE, { size: SIZE_SIGN, noWrap: true })], { before: 40, indentLeft: 402, keepLines: true }),
     P(
       [
-        tr(
-          `Руководитель практики от ГБПОУ КАИТ № 20 ________________ /${
-            flow.collegeSupervisor.trim() || '________________'
-          }/`,
-          { size: SIZE_SIGN },
-        ),
+        tr('Руководитель практики от ГБПОУ КАИТ № 20 ', { size: SIZE_SIGN }),
+        tr('______________', { size: SIZE_SIGN, underline: true, noWrap: true }),
+        tr(' /', { size: SIZE_SIGN, noWrap: true }),
+        tr(flow.collegeSupervisor.trim() || '________________', { size: SIZE_SIGN, noWrap: true }),
+        tr('/', { size: SIZE_SIGN, noWrap: true }),
       ],
-      { before: 160, indentLeft: 402 },
+      { before: 160, indentLeft: 402, keepLines: true },
     ),
     P(
       [
-        tr(
-          `Руководитель практики от Организации ________________ /${
-            student.organization.supervisor.trim() || '________________'
-          }/`,
-          { size: SIZE_SIGN },
-        ),
+        tr('Руководитель практики от Организации ', { size: SIZE_SIGN }),
+        tr('______________', { size: SIZE_SIGN, underline: true, noWrap: true }),
+        tr(' /', { size: SIZE_SIGN, noWrap: true }),
+        tr(student.organization.supervisor.trim() || '________________', { size: SIZE_SIGN, noWrap: true }),
+        tr('/', { size: SIZE_SIGN, noWrap: true }),
       ],
-      { before: 80, indentLeft: 402 },
+      { before: 80, indentLeft: 402, keepLines: true },
     ),
   ];
 

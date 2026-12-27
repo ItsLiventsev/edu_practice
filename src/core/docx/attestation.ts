@@ -5,8 +5,8 @@ import {
   caption,
   collegeHeader,
   newDocument,
+  oneLineFio,
   P,
-  reviewNote,
   row,
   signatureLine,
   table,
@@ -95,7 +95,7 @@ export function buildAttestationDocument(ctx: DocContext) {
       [tr(`АТТЕСТАЦИОННЫЙ ЛИСТ ПО ПРАКТИЧЕСКОЙ ПОДГОТОВКЕ В ПРОФИЛЬНОЙ ОРГАНИЗАЦИИ (${kindForTitle(flow.kind)})`, { size: 24, bold: true })],
       { align: 'center', before: 140, after: 140 },
     ),
-    P([tr(`${student.fio || '________________________________'}`, { size: 24 })], { before: 80 }),
+    P([tr(student.fio?.trim() ? oneLineFio(student.fio) : '________________________________', { size: 24, noWrap: !!student.fio?.trim() })], { before: 80, keepLines: true }),
     P([tr(`обучающийся по специальности/профессии ${flow.specialtyCode} ${flow.specialtyName}`, { size: 24 })], { before: 60 }),
     P(
       [tr(`в объеме ${flow.hours} час. ${periodLong(flow.periodFrom, flow.periodTo)}.`, { size: 24 })],
@@ -110,8 +110,6 @@ export function buildAttestationDocument(ctx: DocContext) {
     signatureLine('Руководитель практики от ГБПОУ КАИТ № 20', flow.collegeSupervisor, 24, 240),
     signatureLine('Руководитель практики от Организации', student.organization.supervisor),
   ];
-
-  if (ctx.role === 'student' && student.onReview) children.push(reviewNote());
 
   return newDocument([{ children }], `Аттестационный лист — ${student.fio}`);
 }

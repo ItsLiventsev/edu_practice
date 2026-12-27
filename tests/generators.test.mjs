@@ -59,7 +59,6 @@ function addSecondStudent(state) {
   st.summary = 'Настройка резервного копирования.';
   st.schedule = core.distributeSchedule(st.schedule, flow.periodFrom, flow.periodTo);
   st.diary = core.diaryFromSchedule(st.schedule, st.diary);
-  st.onReview = false;
   state.students.push(st);
   return st;
 }
@@ -152,14 +151,29 @@ test('DOCX: четыре документа собираются, без пус�
   }
   const diary = docText(await core.generateDocx('diary', { flow: state.flow, student: st, role: 'student' }));
   assert.ok(diary.includes('01.12.2026'));
-  assert.ok(diary.includes('Маркина Матвея Игоревича'), 'нет ФИО в родительном падеже в карточке инструктажа');
+  assert.ok(diary.replace(/\u00A0/g, ' ').includes('Маркина Матвея Игоревича'), 'нет ФИО в родительном падеже в карточке инструктажа');
   const attStudent = docText(await core.generateDocx('attestation', { flow: state.flow, student: st, role: 'student' }));
-  assert.ok(attStudent.includes('на проверку руководителю'));
-  const attTeacher = docText(await core.generateDocx('attestation', { flow: state.flow, student: st, role: 'teacher' }));
-  assert.ok(!attTeacher.includes('на проверку руководителю'));
+  assert.ok(!attStudent.includes('на проверку'), 'сноски «на проверку» быть не должно');
+  const charStudent = docText(await core.generateDocx('characteristic', { flow: state.flow, student: st, role: 'student' }));
+  assert.ok(!charStudent.includes('на проверку'), 'в характеристике сноски «на проверку» быть не должно');
   const charF = docText(await core.generateDocx('characteristic', { flow: state.flow, student: addSecondStudent(state), role: 'teacher' }));
   assert.ok(charF.includes('проходила'));
   assert.ok(charF.includes('Ашхатоян'));
+});
+
+test('Оценки: сокращения с точкой и нормализация старых файлов', () => {
+  assert.equal(core.normalizeGradeLabel('5 (отл)'), '5 (отл.)');
+  assert.equal(core.normalizeGradeLabel('4 (хор)'), '4 (хор.)');
+  assert.equal(core.normalizeGradeLabel('3 (удовл)'), '3 (удовл.)');
+  assert.equal(core.normalizeGradeLabel('2 (неуд)'), '2 (неуд.)');
+  assert.equal(core.normalizeGradeLabel('5 (отл.)'), '5 (отл.)');
+  assert.equal(core.normalizeGradeLabel('отлично'), 'отлично');
+  const state = makeState();
+  state.students[0].diary = [{ id: 'd1', work: 'Работа', start: '2026-12-01', end: '2026-12-01', grade: '5 (отл)' }];
+  state.students[0].characteristic.grade = '4 (хор)';
+  const round = core.normalizeProject(JSON.parse(JSON.stringify(state)));
+  assert.equal(round.students[0].diary[0].grade, '5 (отл.)');
+  assert.equal(round.students[0].characteristic.grade, '4 (хор.)');
 });
 
 test('DOCX: стресс-случай — длинное ФИО, 40 строк дневника, длинные поля', async () => {
@@ -197,7 +211,8 @@ test('Индивидуальное задание: формат по образ�
     .replace(/&apos;/g, "'")
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
-    .replace(/&amp;/g, '&');
+    .replace(/&amp;/g, '&')
+    .replace(/\u00A0/g, ' ');
   // подчёркнутые значения
   assert.ok(/<w:u w:val="single"\/>/.test(xml), 'нет подчёркиваний значений');
   // ФИО подчёркнуто и после него — нижнее подчёркивание
@@ -226,6 +241,21 @@ test('Индивидуальное задание: формат по образ�
   assert.ok(/<w:tbl>/.test(xml));
 });
 
+test('DOCX: ФИО не рвётся и подчёркивания не ломаются', async () => {
+  const state = makeState();
+  const st = state.students[0];
+  st.fio = 'Горошков Денис Борисович';
+  const xml = docText(await core.generateDocx('assignment', { flow: state.flow, student: st, role: 'student' }));
+  // внутри ФИО пробелы неразрывные
+  assert.ok(xml.includes('Горошков\u00A0Денис\u00A0Борисович'), 'ФИО должно быть на неразрывных пробелах');
+  // в блоке замечаний — одна неразрывная линия, а не несколько строк подряд
+  assert.ok(!/_{60,}\s*<\/w:t>[\s\S]{0,200}_{4,5}<\/w:t>/.test(xml), 'линия подчёркивания не должна разрываться');
+  // в карточке инструктажа ФИО и подписи держатся одной строкой
+  const diary = docText(await core.generateDocx('diary', { flow: state.flow, student: st, role: 'student' }));
+  assert.ok(diary.includes('Горошков\u00A0Денис\u00A0Борисович'), 'ФИО в дневнике должно быть неразрывным');
+  assert.ok(!diary.includes('на проверку'));
+});
+
 test('XLSX: табель по организациям и месяцам', () => {
   const state = makeState();
   addSecondStudent(state);
@@ -248,6 +278,48 @@ test('XLSX: табель по организациям и месяцам', () =>
   const res2 = core.buildTabyelWorkbook(state.flow, state.students);
   const wb2 = strFromU8(unzipSync(res2.data)['xl/workbook.xml']);
   assert.equal((wb2.match(/<sheet /g) || []).length, 4);
+});
+
+test('Табель: редактируемые отметки (X, Н, БЛ, Э) и итог', () => {
+  const state = makeState();
+  addSecondStudent(state);
+  const st = state.students[0];
+  const before = core.tabyelStudentRow(st, state.flow, 2026, 12);
+  const work = before.marks.filter((m) => m.mark === 'X');
+  assert.ok(work.length > 4, 'по умолчанию рабочие дни отмечены X');
+  const sick = work[1].iso;
+  const absent = work[2].iso;
+  const remote = work[3].iso;
+  st.tabyelMarks = { [sick]: 'БЛ', [absent]: 'Н', [remote]: 'Э', [work[0].iso]: '' };
+  const row = core.tabyelStudentRow(st, state.flow, 2026, 12);
+  const byIso = Object.fromEntries(row.marks.map((m) => [m.iso, m]));
+  assert.equal(byIso[sick].mark, 'БЛ');
+  assert.equal(byIso[sick].manual, true);
+  assert.equal(byIso[absent].mark, 'Н');
+  assert.equal(byIso[remote].mark, 'Э');
+  assert.equal(byIso[work[0].iso].mark, '', 'ручное снятие отметки сохраняется');
+  assert.equal(row.worked, before.worked - 4, 'отработанных дней стало меньше на 4');
+  assert.equal(core.tabyelRowTotal(row, true, null), row.worked);
+
+  const res = core.buildTabyelWorkbook(state.flow, state.students);
+  const s1 = strFromU8(unzipSync(res.data)['xl/worksheets/sheet1.xml']);
+  assert.ok(s1.includes('>БЛ<'), 'БЛ должен попасть в XLSX');
+  assert.ok(s1.includes('>Н<'), 'Н должен попасть в XLSX');
+  assert.ok(s1.includes('>Э<'), 'Э должен попасть в XLSX');
+
+  // модель табеля для предпросмотра
+  const model = core.buildTabyelModel(state.flow, state.students);
+  assert.equal(model.sheets.length, 2);
+  const mine = model.sheets.find((s) => s.orgName.includes('Астра'));
+  assert.ok(mine);
+  assert.ok(mine.manualMarks.includes('БЛ'));
+
+  // нормализация старых/ручных значений
+  assert.deepEqual(core.normalizeTabyelMarks({ '2026-12-01': 'x', '2026-12-02': 'бл', '2026-12-03': '', bad: 'X' }), {
+    '2026-12-01': 'X',
+    '2026-12-02': 'БЛ',
+    '2026-12-03': '',
+  });
 });
 
 test('ZIP-пакеты: один студент и весь поток', async () => {
