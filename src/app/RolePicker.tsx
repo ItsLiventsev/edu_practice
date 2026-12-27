@@ -1,8 +1,16 @@
 import { StudentIllus, TeacherIllus } from './illus';
 import { Icon } from './icons';
+import { FaqSection } from './info';
 import type { Role } from '../core/types';
 
-export function RolePicker(props: { onPick: (role: Role) => void; hasFiles: boolean; onDemo: () => void }) {
+export function RolePicker(props: {
+  onPick: (role: Role) => void;
+  hasFiles: boolean;
+  onDemo: () => void;
+  onPrivacy: () => void;
+  onTerms: () => void;
+  onHelp: () => void;
+}) {
   return (
     <div class="landing">
       <div class="wrap landing-main">
@@ -58,6 +66,8 @@ export function RolePicker(props: { onPick: (role: Role) => void; hasFiles: bool
             </span>
           </button>
         </section>
+
+        <FaqSection onPrivacy={props.onPrivacy} onTerms={props.onTerms} onHelp={props.onHelp} />
 
         <div class="landing-foot">
           {props.hasFiles ? (

@@ -521,7 +521,7 @@ export function FlowEditor(props: {
   return (
     <>
       <div class="grid-3">
-        <Field label="Вид практики">
+        <Field label="Вид практики" class="span-2">
           <select class="input" value={flow.kind} onChange={(e) => onFlow({ kind: text(e) as PracticeKind })}>
             <option value="учебная">Учебная практика</option>
             <option value="производственная">Производственная практика</option>
@@ -546,16 +546,16 @@ export function FlowEditor(props: {
         <Field label="Код специальности" error={fieldErr('specialty')}>
           <input class="input" value={flow.specialtyCode} placeholder="09.02.06" onInput={(e) => onFlow({ specialtyCode: text(e) })} />
         </Field>
-        <Field label="Специальность / профессия" class="span-2" error={fieldErr('specialty')}>
-          <input class="input" value={flow.specialtyName} placeholder="Сетевое и системное администрирование" onInput={(e) => onFlow({ specialtyName: text(e) })} />
-        </Field>
         <Field label="Код модуля" error={fieldErr('pm')}>
           <input class="input" value={flow.pmCode} placeholder="ПМ.01" onInput={(e) => onFlow({ pmCode: text(e) })} />
         </Field>
-        <Field label="Профессиональный модуль" class="span-2" error={fieldErr('pm')}>
+        <Field label="Специальность / профессия" class="span-3" error={fieldErr('specialty')}>
+          <input class="input" value={flow.specialtyName} placeholder="Сетевое и системное администрирование" onInput={(e) => onFlow({ specialtyName: text(e) })} />
+        </Field>
+        <Field label="Профессиональный модуль" class="span-3" error={fieldErr('pm')}>
           <input class="input" value={flow.pmName} placeholder="Настройка сетевой инфраструктуры" onInput={(e) => onFlow({ pmName: text(e) })} />
         </Field>
-        <Field label="Руководитель практики от образовательной организации" class="span-2" error={fieldErr('collegeSupervisor')}>
+        <Field label="Руководитель практики от образовательной организации" class="span-3" error={fieldErr('collegeSupervisor')}>
           <input class="input" value={flow.collegeSupervisor} placeholder="Иванов И. И." onInput={(e) => onFlow({ collegeSupervisor: text(e) })} />
         </Field>
       </div>

@@ -125,16 +125,17 @@ table.ed td.grade select { width: 100%; }
 .settings-row--danger { border-top: 1px solid var(--line); }
 .settings-row--danger b { color: var(--clay); }
 
-/* навигация по разделам */
+/* навигация по разделам: одна ровная строка с горизонтальной прокруткой */
 .page-nav {
-  display: flex; flex-wrap: wrap; gap: 8px; overflow: visible; padding: 2px 2px 12px;
-  margin-bottom: 4px;
+  display: flex; flex-wrap: nowrap; gap: 6px; overflow-x: auto; overflow-y: hidden;
+  padding: 2px 2px 10px; margin-bottom: 4px; scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
 }
 .page-nav::-webkit-scrollbar { display: none; }
 .page-nav-chip {
-  display: inline-flex; align-items: center; min-height: 36px; padding: 7px 13px;
+  display: inline-flex; align-items: center; flex: none; min-height: 34px; padding: 6px 11px;
   border-radius: 999px; border: 1px solid var(--line); background: var(--surface);
-  font-size: 13px; font-weight: 500; color: var(--ink-2); white-space: nowrap;
+  font-size: 12.5px; font-weight: 500; color: var(--ink-2); white-space: nowrap;
   transition: border-color .15s var(--ease-out), background-color .15s, color .15s, transform .15s;
 }
 .page-nav-chip:hover {
@@ -206,14 +207,167 @@ table.ed td.grade select { width: 100%; }
   .side-col { position: static; }
 }
 
+/* ── ровные кнопки шапки ────────────────────────────────────────────────── */
+.top-right { gap: 2px; }
+.top-right > .tb-btn,
+.topbar-menu-btn,
+.menu-wrap > .tb-btn {
+  width: 36px; height: 36px; min-height: 36px; padding: 0; flex: none;
+  border-radius: 10px;
+}
+.role-switch { height: 36px; align-items: center; padding: 2px; margin-right: 2px; border-radius: 11px; }
+.role-switch button { min-height: 30px; height: 30px; padding: 4px 10px; }
+.status { height: 36px; padding: 0 8px; }
+
+/* ── боковое меню: единые высоты, «Удалить всё», внешняя ссылка ─────────── */
+.side-head .tb-btn { width: 32px; height: 32px; padding: 0; }
+.side-head .ws-title { min-height: 32px; }
+.side-foot { gap: 2px; padding: 8px 8px 10px; }
+.side-foot > .side-btn { min-height: 38px; }
+a.side-btn { text-decoration: none; }
+.side-btn--danger { color: var(--clay); }
+.side-btn--danger .si { color: var(--clay); }
+.side-btn--danger:hover { background: var(--clay-soft); color: var(--clay); }
+.side-foot-row { gap: 4px; padding-top: 2px; }
+.side-foot-row .tb-btn {
+  min-height: 38px; height: 38px; border: 1px solid var(--line);
+  background: var(--surface); border-radius: 10px;
+}
+.side-foot-row .tb-btn:first-child { flex: none; width: 38px; }
+.side-foot-row .tb-btn:last-child { flex: 1; justify-content: center; padding-inline: 8px; font-size: 13px; }
+.side-foot-row .tb-btn:hover { background: var(--sunk); border-color: var(--line-2); }
+
+/* ── шапка страницы: заголовок не обрезается ───────────────────────────── */
+.page-head { row-gap: 10px; }
+.page-title-wrap { flex: 1 1 420px; min-width: 0; }
+.page-title {
+  min-width: 0; text-overflow: ellipsis;
+  font-size: clamp(1.3rem, 1.05rem + 1.25vw, 2.3rem);
+}
+.page-title:focus { text-overflow: clip; }
+.page-head-actions { flex: 0 0 auto; padding-top: 10px; }
+
+/* ── раскладка полей: длинные значения на всю ширину ───────────────────── */
+.span-3 { grid-column: span 3; }
+@media (max-width: 720px) {
+  .span-3 { grid-column: span 2; }
+}
+@media (max-width: 520px) {
+  .span-3 { grid-column: auto; }
+}
+
+/* ── мобильная панель быстрых действий ─────────────────────────────────── */
+.mobile-actions { display: none; }
+@media (max-width: 1400px) {
+  .mobile-actions {
+    display: flex; flex: none; align-items: stretch; gap: 8px; z-index: 25;
+    padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line); background: var(--surface);
+    box-shadow: 0 -8px 20px -16px rgba(0, 0, 0, .35);
+  }
+  .mobile-actions .btn {
+    flex: 1; min-height: 44px; padding: 9px 12px; font-size: 13.5px; justify-content: center;
+  }
+  .mobile-actions .btn--accent { flex: 1.5; }
+}
+
+/* ── FAQ на лендинге и правовые документы ──────────────────────────────── */
+.faq-section { margin-top: clamp(30px, 4vw, 52px); }
+.faq-title {
+  font-family: var(--display); font-size: clamp(1.5rem, 1.15rem + 1.1vw, 2.1rem);
+  font-weight: 700; letter-spacing: -.03em; line-height: 1.1;
+}
+.faq-list {
+  margin-top: 16px; border: 1px solid var(--line); border-radius: 20px;
+  background: var(--surface); overflow: hidden;
+}
+.faq-item { border-bottom: 1px solid var(--line); }
+.faq-item:last-child { border-bottom: 0; }
+.faq-item summary {
+  display: flex; align-items: center; gap: 12px; padding: 15px 20px; cursor: pointer;
+  font-size: 14.5px; font-weight: 600; color: var(--ink); list-style: none;
+}
+.faq-item summary::-webkit-details-marker { display: none; }
+.faq-item summary:hover { background: color-mix(in srgb, var(--ink) 3%, transparent); }
+.faq-item summary .icn { margin-left: auto; flex: none; color: var(--muted); transition: transform .2s var(--ease-out); }
+.faq-item[open] summary .icn { transform: rotate(180deg); }
+.faq-a { padding: 0 20px 16px; font-size: 14px; line-height: 1.58; color: var(--muted); }
+.faq-a p + p { margin-top: 8px; }
+.landing-more {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px;
+  margin-top: 18px; font-size: 13px;
+}
+.link-btn {
+  padding: 0; border: 0; background: none; cursor: pointer; color: var(--ink-2);
+  font: inherit; text-decoration: underline; text-underline-offset: 3px;
+  text-decoration-thickness: 1px; text-decoration-color: var(--line-2);
+}
+.link-btn:hover, .landing-ext:hover { color: var(--ink); text-decoration-color: currentColor; }
+.landing-ext {
+  display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2);
+  text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px;
+  text-decoration-color: var(--line-2);
+}
+
+.info-scroll { max-height: min(60vh, 540px); overflow-y: auto; padding-right: 6px; margin-top: 6px; }
+.info-lead { font-size: 14px; line-height: 1.55; color: var(--ink); }
+.info-section { margin-top: 18px; }
+.info-section:first-child { margin-top: 0; }
+.info-section h4 {
+  margin-bottom: 8px; font-size: 12px; font-weight: 700; letter-spacing: .045em;
+  text-transform: uppercase; color: var(--muted);
+}
+.info-section p, .info-section li { font-size: 13.5px; line-height: 1.6; color: var(--ink-2); }
+.info-section p + p { margin-top: 8px; }
+.info-section a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.info-list { display: grid; gap: 6px; padding-left: 20px; list-style: disc; }
+.info-steps { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.info-step { display: flex; gap: 12px; align-items: flex-start; }
+.info-step-no {
+  width: 24px; height: 24px; flex: none; display: grid; place-items: center; margin-top: 1px;
+  border-radius: 8px; background: var(--sunk); color: var(--ink-2);
+  font-family: var(--mono); font-size: 11px; font-weight: 600;
+}
+.info-step b { display: block; font-size: 13.5px; font-weight: 600; color: var(--ink); }
+.info-step small { display: block; margin-top: 2px; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
+.info-faq { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.info-faq .faq-item summary { padding: 11px 14px; font-size: 13.5px; }
+.info-faq .faq-a { padding: 0 14px 12px; font-size: 13px; }
+.info-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.info-links a.btn { text-decoration: none; }
+.info-updated { margin-top: 12px !important; font-size: 12px !important; color: var(--muted) !important; }
+
+/* ── мобильная шапка: больше места для кнопок ──────────────────────────── */
+@media (max-width: 760px) {
+  .crumbs { display: none; }
+  .role-switch button .icn { display: block; }
+  .role-switch .rs-txt { display: none; }
+  .role-switch button { padding: 5px 8px; width: 34px; justify-content: center; }
+  .topbar { padding: 0 8px 0 6px; }
+}
+@media (max-width: 520px) {
+  .topbar-brand { display: none; }
+  .top-right { gap: 0; }
+  .status { padding: 0 5px; }
+}
+
 @media (max-width: 640px) {
   :root { --pad-card: 18px 16px; }
   .page-inner { padding-top: 18px; }
   .page-head { gap: 12px; margin-bottom: 12px; }
   .page-head-actions { width: 100%; padding-top: 0; }
+  .page-icon { display: none; }
+  .page-title-wrap { flex-basis: 100%; }
   .grid-2, .grid-3, .grid-4 { gap: 14px; }
   .bulk-grade { gap: 8px; }
   .bulk-grade .btn { margin-left: 0; }
   .bulk-hint { margin-left: 0; width: 100%; }
   .package-panel { padding: 18px 16px; }
+  .faq-item summary { padding: 14px 16px; font-size: 14px; }
+  .faq-a { padding: 0 16px 14px; }
+  .modal { padding: 16px 14px; border-radius: 18px; }
+  .modal-actions .btn { flex: 1; min-height: 44px; }
+  .info-scroll { max-height: 58vh; }
+  .mobile-actions { padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); }
+  .mobile-actions .btn { padding: 9px 8px; font-size: 13px; gap: 6px; }
 }

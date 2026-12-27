@@ -36,6 +36,7 @@ import { Icon, type IconName } from './icons';
 import { RolePicker } from './RolePicker';
 import { Sidebar } from './Sidebar';
 import { Field, FlowEditor, SectionCard, StudentEditor } from './editors';
+import { HelpContent, PrivacyContent, TermsContent } from './info';
 
 function downloadBytes(fileName: string, data: Uint8Array, mime: string) {
   const parts: BlobPart[] = [data as unknown as BlobPart];
@@ -71,6 +72,9 @@ type ModalState =
   | { kind: 'delete-student'; studentId: string }
   | { kind: 'search' }
   | { kind: 'settings' }
+  | { kind: 'help' }
+  | { kind: 'privacy' }
+  | { kind: 'terms' }
   | null;
 
 interface ToastState {
@@ -396,6 +400,17 @@ export function App() {
     setLibrary((prev) => ({ ...prev, ui: { ...prev.ui, theme: prev.ui.theme === 'dark' ? 'light' : 'dark' } }));
   };
 
+  const askDeleteAll = () => {
+    if (library.files.length === 0) return;
+    setModal({
+      kind: 'confirm',
+      title: 'Удалить все файлы?',
+      text: `Будут удалены все файлы библиотеки (${plural(library.files.length, 'файл', 'файла', 'файлов')}) вместе с данными студентов и практик. Скачанные ранее документы останутся на компьютере. Действие нельзя отменить.`,
+      actionLabel: 'Удалить все файлы',
+      run: deleteAllFiles,
+    });
+  };
+
   const sidebar = (
     <Sidebar
       lib={library}
@@ -415,6 +430,8 @@ export function App() {
       onToggleTheme={toggleTheme}
       onBackToRoles={goHome}
       onOpenSettings={() => setModal({ kind: 'settings' })}
+      onOpenHelp={() => setModal({ kind: 'help' })}
+      onDeleteAll={askDeleteAll}
     />
   );
 
@@ -461,7 +478,7 @@ export function App() {
                   title="Режим студента"
                 >
                   <Icon name="cap" size={14} />
-                  Студент
+                  <span class="rs-txt">Студент</span>
                 </button>
                 <button
                   type="button"
@@ -470,7 +487,7 @@ export function App() {
                   title="Режим преподавателя"
                 >
                   <Icon name="users" size={14} />
-                  Преподаватель
+                  <span class="rs-txt">Преподаватель</span>
                 </button>
               </div>
             ) : null}
@@ -480,6 +497,9 @@ export function App() {
               <span>{status === 'saving' ? 'Сохранение…' : status === 'error' ? 'Не сохранено' : 'Сохранено'}</span>
             </span>
 
+            <button class="tb-btn" type="button" onClick={() => setModal({ kind: 'help' })} aria-label="Помощь и FAQ" title="Помощь и FAQ">
+              <Icon name="help" size={18} />
+            </button>
             <button class="tb-btn" type="button" onClick={() => setModal({ kind: 'search' })} aria-label="Поиск" title="Поиск (Ctrl+P)">
               <Icon name="search" size={18} />
             </button>
@@ -547,9 +567,29 @@ export function App() {
               onRename={() => setModal({ kind: 'rename', fileId: activeFile.flow.id })}
             />
           ) : (
-            <RolePicker onPick={handleCreate} hasFiles={library.files.length > 0} onDemo={handleDemo} />
+            <RolePicker
+              onPick={handleCreate}
+              hasFiles={library.files.length > 0}
+              onDemo={handleDemo}
+              onPrivacy={() => setModal({ kind: 'privacy' })}
+              onTerms={() => setModal({ kind: 'terms' })}
+              onHelp={() => setModal({ kind: 'help' })}
+            />
           )}
         </main>
+
+        {activeFile && activeStudent ? (
+          <div class="mobile-actions" role="group" aria-label="Быстрые действия">
+            <button class="btn btn--accent" type="button" onClick={downloadPackage} disabled={!!busy}>
+              <Icon name="download" size={17} />
+              {busy === 'package' ? 'Собираю…' : 'Скачать пакет (ZIP)'}
+            </button>
+            <button class="btn btn--soft" type="button" onClick={downloadTabyel} disabled={!!busy}>
+              <Icon name="sheet" size={17} />
+              {busy === 'tabyel' ? 'Собираю…' : 'Табель'}
+            </button>
+          </div>
+        ) : null}
       </div>
 
       <input
@@ -646,16 +686,40 @@ export function App() {
           onTheme={onTheme}
           onBackup={downloadBackup}
           onImport={() => { setModal(null); fileInputRef.current?.click(); }}
-          onDeleteAll={() =>
-            setModal({
-              kind: 'confirm',
-              title: 'Удалить все файлы?',
-              text: `Будут удалены все файлы библиотеки (${plural(library.files.length, 'файл', 'файла', 'файлов')}) вместе с данными студентов и практик. Скачанные ранее документы останутся на компьютере. Действие нельзя отменить.`,
-              actionLabel: 'Удалить все файлы',
-              run: deleteAllFiles,
-            })
-          }
+          onDeleteAll={askDeleteAll}
         />
+      ) : null}
+
+      {modal?.kind === 'help' ? (
+        <Modal title="Помощь и FAQ" onClose={() => setModal(null)} wide>
+          <HelpContent
+            onPrivacy={() => setModal({ kind: 'privacy' })}
+            onTerms={() => setModal({ kind: 'terms' })}
+          />
+          <div class="modal-actions">
+            <button class="btn btn--accent" type="button" onClick={() => setModal(null)}>Понятно</button>
+          </div>
+        </Modal>
+      ) : null}
+
+      {modal?.kind === 'privacy' ? (
+        <Modal title="Политика конфиденциальности" onClose={() => setModal(null)} wide>
+          <PrivacyContent />
+          <div class="modal-actions">
+            <button class="btn btn--ghost" type="button" onClick={() => setModal({ kind: 'help' })}>К помощи</button>
+            <button class="btn btn--accent" type="button" onClick={() => setModal(null)}>Закрыть</button>
+          </div>
+        </Modal>
+      ) : null}
+
+      {modal?.kind === 'terms' ? (
+        <Modal title="Условия использования" onClose={() => setModal(null)} wide>
+          <TermsContent />
+          <div class="modal-actions">
+            <button class="btn btn--ghost" type="button" onClick={() => setModal({ kind: 'help' })}>К помощи</button>
+            <button class="btn btn--accent" type="button" onClick={() => setModal(null)}>Закрыть</button>
+          </div>
+        </Modal>
       ) : null}
 
       {toast ? (

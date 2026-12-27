@@ -4,7 +4,8 @@ export type IconName =
   | 'menu' | 'panel' | 'search' | 'plus' | 'more' | 'pin' | 'edit' | 'copy' | 'trash'
   | 'download' | 'upload' | 'chevron-down' | 'chevron-right' | 'chevron-left' | 'sun' | 'moon'
   | 'x' | 'check' | 'arrow-right' | 'arrow-left' | 'refresh' | 'settings' | 'cap' | 'users'
-  | 'doc' | 'sheet' | 'file' | 'folder' | 'home' | 'clock' | 'alert' | 'sparkle' | 'pin-off';
+  | 'doc' | 'sheet' | 'file' | 'folder' | 'home' | 'clock' | 'alert' | 'sparkle' | 'pin-off'
+  | 'help' | 'external';
 
 function paths(name: IconName): JSX.Element {
   switch (name) {
@@ -41,6 +42,8 @@ function paths(name: IconName): JSX.Element {
     case 'clock': return <><circle cx="12" cy="12" r="8" /><path d="M12 8v4l3 2" /></>;
     case 'alert': return <><path d="M12 4l9 16H3L12 4Z" /><path d="M12 10v4M12 17h.01" /></>;
     case 'sparkle': return <><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z" /><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z" /></>;
+    case 'help': return <><circle cx="12" cy="12" r="9" /><path d="M9.3 9.2a2.8 2.8 0 0 1 5.4 1c0 1.8-2.7 2.2-2.7 4" /><path d="M12 17.2h.01" /></>;
+    case 'external': return <><path d="M14 4h6v6" /><path d="M20 4L11 13" /><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></>;
     default: return <circle cx="12" cy="12" r="8" />;
   }
 }

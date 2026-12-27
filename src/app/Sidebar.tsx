@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ProjectState } from '../core/types';
 import { fileMeta, fileSearchText, plural, roleLabel, summarizeFile, type Library } from './library';
 import { Icon } from './icons';
+import { SITE_URL } from './info';
 
 export interface SidebarProps {
   lib: Library;
@@ -21,6 +22,8 @@ export interface SidebarProps {
   onToggleTheme: () => void;
   onBackToRoles: () => void;
   onOpenSettings: () => void;
+  onOpenHelp: () => void;
+  onDeleteAll: () => void;
 }
 
 type Ctx = { id: string; x: number; y: number } | null;
@@ -46,7 +49,10 @@ export function Sidebar(props: SidebarProps) {
   );
 
   const recentFiles = useMemo(
-    () => lib.ui.recent.map((r) => byId.get(r.id)).filter(Boolean) as ProjectState[],
+    () =>
+      (lib.ui.recent.map((r) => byId.get(r.id)).filter(Boolean) as ProjectState[])
+        // закреплённые уже показаны в разделе «Закреплённые» — не дублируем их
+        .filter((f) => !f.pinned),
     [lib.ui.recent, byId],
   );
 
@@ -307,20 +313,16 @@ export function Sidebar(props: SidebarProps) {
                     </div>,
                   )
                 : null}
-              {section(
-                'files',
-                'Файлы',
-                'file',
-                lib.files.length,
-                <>
-                  {otherFiles.length === 0 && pinnedFiles.length === 0 ? (
-                    <p class="side-empty-line">Ничего не найдено.</p>
-                  ) : (
-                    otherFiles.map((f) => fileRow(f))
-                  )}
-                </>,
-                { label: 'Новый', icon: 'plus', title: 'Новый файл', onClick: openNewMenu },
-              )}
+              {otherFiles.length > 0
+                ? section(
+                    'files',
+                    'Файлы',
+                    'file',
+                    otherFiles.length,
+                    otherFiles.map((f) => fileRow(f)),
+                    { label: 'Новый', icon: 'plus', title: 'Новый файл', onClick: openNewMenu },
+                  )
+                : null}
             </>
           )}
         </div>
@@ -330,10 +332,24 @@ export function Sidebar(props: SidebarProps) {
             <span class="si"><Icon name="upload" size={16} /></span>
             <span class="sb-txt">Импорт файла</span>
           </button>
+          {lib.files.length > 0 ? (
+            <button class="side-btn side-btn--danger" type="button" onClick={props.onDeleteAll} title="Удалить все файлы из библиотеки">
+              <span class="si"><Icon name="trash" size={16} /></span>
+              <span class="sb-txt">Удалить всё</span>
+            </button>
+          ) : null}
+          <button class="side-btn" type="button" onClick={props.onOpenHelp} title="Помощь, FAQ и документы">
+            <span class="si"><Icon name="help" size={16} /></span>
+            <span class="sb-txt">Помощь и FAQ</span>
+          </button>
           <button class="side-btn" type="button" onClick={props.onOpenSettings} title="Настройки и резервная копия">
             <span class="si"><Icon name="settings" size={16} /></span>
             <span class="sb-txt">Настройки</span>
           </button>
+          <a class="side-btn" href={SITE_URL} target="_blank" rel="noopener noreferrer" title="Перейти на основной сайт itsliventsev.github.io">
+            <span class="si"><Icon name="external" size={16} /></span>
+            <span class="sb-txt">Основной сайт</span>
+          </a>
           <div class="side-foot-row">
             <button class="tb-btn" type="button" onClick={props.onToggleTheme} title={lib.ui.theme === 'dark' ? 'Светлая тема' : 'Тёмная тема'} aria-label="Сменить тему">
               <Icon name={lib.ui.theme === 'dark' ? 'sun' : 'moon'} size={17} />
