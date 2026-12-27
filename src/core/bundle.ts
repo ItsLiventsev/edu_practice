@@ -10,3 +10,6 @@ export * from './docx';
 export * from './xlsx/tabyel';
 export * from './xlsx/writer';
 export * from './package';
+export * from './grades';
+export * from './similar';
+export * from './xlsx/reader';

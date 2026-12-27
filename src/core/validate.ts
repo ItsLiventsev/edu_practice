@@ -1,6 +1,7 @@
-import { compareIso, parseIso } from './dates';
+﻿import { compareIso, parseIso } from './dates';
 import { getCompetenceSet } from './competencies';
 import { fioFileStem } from './fio';
+import { attendanceInfo } from './xlsx/tabyel';
 import type { Flow, StudentRecord } from './types';
 
 export interface Issue {
@@ -60,6 +61,10 @@ export function validateStudent(flow: Flow, st: StudentRecord): Issue[] {
     return typeof v === 'number' && Number.isFinite(v);
   }).length;
   if (!gradeCount) out.push({ level: 'warn', field: 'grades', message: 'Оценки ПК/ОК не выставлены' });
+  const att = attendanceInfo(flow, st);
+  if (att.mismatch) {
+    out.push({ level: 'warn', field: 'attendDays', message: `Количество выходов в характеристике () не совпадает с табелем ()` });
+  }
   if (!st.characteristic.special.trim() && !st.characteristic.incentives.trim()) {
     out.push({ level: 'warn', field: 'special', message: 'Не заполнены особые показатели характеристики' });
   }

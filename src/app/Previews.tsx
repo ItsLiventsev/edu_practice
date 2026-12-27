@@ -1,4 +1,4 @@
-import type { ComponentChildren } from 'preact';
+﻿import type { ComponentChildren } from 'preact';
 import type { ProjectState, StudentRecord } from '../core/types';
 import {
   diaryKindPhrase,
@@ -13,7 +13,7 @@ import {
 } from '../core/dates';
 import { declineFioGenitive, genderOf } from '../core/fio';
 import { getCompetenceSet } from '../core/competencies';
-import { buildTabyelModel } from '../core/xlsx/tabyel';
+import { attendanceInfo, buildTabyelModel } from '../core/xlsx/tabyel';
 
 interface PreviewProps {
   file: ProjectState;
@@ -349,7 +349,7 @@ export function CharacteristicPreview({ file, student }: PreviewProps) {
       </p>
       <p class="doc-caption">(название Организации / подразделения, должность)</p>
       <p class="doc-mt-sm">сроки практики: {periodDot(flow.periodFrom, flow.periodTo)}</p>
-      <p>количество выходов на практику {ch.attendDays != null ? ch.attendDays : ''} дней.</p>
+      <p>количество выходов на практику {attendanceInfo(flow, student).value} дней.</p>
       <p>пропущено дней {ch.missedDays},</p>
       <p>из них по неуважительной причине {ch.missedDisrespect}</p>
       <Choice

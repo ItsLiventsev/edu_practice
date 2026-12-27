@@ -1,5 +1,6 @@
-import { countWorkdays, kindAccusative, kindGenitive, periodDot } from '../dates';
+﻿import { countWorkdays, kindAccusative, kindGenitive, periodDot } from '../dates';
 import { genderOf } from '../fio';
+import { attendanceInfo } from '../xlsx/tabyel';
 import type { DocContext } from '../types';
 import {
   caption,
@@ -23,8 +24,7 @@ export function buildCharacteristicDocument(ctx: DocContext) {
   const doneVerb = female ? 'выполнила' : 'выполнил';
   const notDoneVerb = female ? 'не выполнила' : 'не выполнил';
 
-  const autoAttend = countWorkdays(flow.periodFrom, flow.periodTo);
-  const attend = ch.attendDays != null && Number.isFinite(Number(ch.attendDays)) ? Number(ch.attendDays) : autoAttend;
+  const attend = attendanceInfo(flow, student).value;
 
   const incentiveRuns: TextRun[] = [tr('поощрения, высказывания: ', { size: 24 })];
   if (ch.incentives.trim()) {

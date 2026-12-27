@@ -1,4 +1,4 @@
-import { compareIso, isWorkday, isoDate, monthsBetween, monthTitle, parseIso } from '../dates';
+﻿import { compareIso, countWorkdays, isWorkday, isoDate, monthsBetween, monthTitle, parseIso } from '../dates';
 import type { Flow, StudentRecord } from '../types';
 import { buildXlsx, colName, STYLE, type XlsxRow, type XlsxSheet } from './writer';
 
@@ -276,4 +276,27 @@ export function buildTabyelWorkbook(flow: Flow, students: StudentRecord[]): Taby
     studentsCount: s.students.length,
   }));
   return { data: buildXlsx(sheets), sheets: infos };
+}
+
+export interface AttendanceInfo {
+  calendar: number;
+  tabyel: number;
+  hasManual: boolean;
+  value: number;
+  source: 'tabyel' | 'manual' | 'calendar';
+  mismatch: boolean;
+}
+
+/** «Выходов на практику»: при ручных отметках табеля берётся итог табеля, иначе — ручное значение или календарь. */
+export function attendanceInfo(flow: Flow, st: StudentRecord): AttendanceInfo {
+  const months = monthsBetween(flow.periodFrom, flow.periodTo);
+  let worked = 0;
+  for (const m of months) worked += tabyelStudentRow(st, flow, m.year, m.month).worked;
+  const calendar = countWorkdays(flow.periodFrom, flow.periodTo);
+  const hasManual = Object.keys(st.tabyelMarks || {}).length > 0;
+  const raw = st.characteristic?.attendDays;
+  const manualNum = raw == null || !Number.isFinite(Number(raw)) ? null : Number(raw);
+  if (hasManual) return { calendar, tabyel: worked, hasManual, value: worked, source: 'tabyel', mismatch: manualNum != null && manualNum !== worked };
+  if (manualNum != null) return { calendar, tabyel: worked, hasManual, value: manualNum, source: 'manual', mismatch: false };
+  return { calendar, tabyel: worked, hasManual, value: calendar, source: 'calendar', mismatch: false };
 }

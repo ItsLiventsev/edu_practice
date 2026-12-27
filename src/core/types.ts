@@ -142,3 +142,31 @@ export function emptyCharacteristic(): Characteristic {
     special: '',
   };
 }
+
+/** Набор компетенций для специальности и профмодуля (редактируемый справочник). */
+export interface CompetenceSetDef {
+  specialtyCode: string;
+  pmCode: string;
+  title?: string;
+  pk: CompetenceDef[];
+  ok: CompetenceDef[];
+}
+
+/** Шаблон практики/задания для библиотеки шаблонов. */
+export interface PracticeTemplateDef {
+  id: string;
+  name: string;
+  createdAt: number;
+  kind?: PracticeKind;
+  specialtyCode?: string;
+  specialtyName?: string;
+  pmCode?: string;
+  pmName?: string;
+  course?: string;
+  hours?: number;
+  organization?: Organization;
+  topic: string;
+  summary: string;
+  schedule: ScheduleItem[];
+  special: string;
+}

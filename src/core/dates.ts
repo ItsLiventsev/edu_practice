@@ -222,3 +222,30 @@ export function todayIso(): string {
   const d = new Date();
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 }
+
+/** Выходной (сб/вс). */
+export function isWeekend(iso: string): boolean {
+  const p = parseIso(iso);
+  if (!p) return false;
+  const dow = new Date(Date.UTC(p.y, p.m - 1, p.d)).getUTCDay();
+  return dow === 0 || dow === 6;
+}
+
+/** Праздничный день РФ (фиксированный перечень). */
+export function isHoliday(iso: string): boolean {
+  const p = parseIso(iso);
+  return !!p && HOLIDAYS_MM_DD.has(`${pad2(p.m)}-${pad2(p.d)}`);
+}
+
+const WD_SHORT = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
+const WD_LONG = ['воскресенье', 'понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота'];
+
+export function weekdayShort(iso: string): string {
+  const p = parseIso(iso);
+  return p ? WD_SHORT[new Date(Date.UTC(p.y, p.m - 1, p.d)).getUTCDay()] : '';
+}
+
+export function weekdayLong(iso: string): string {
+  const p = parseIso(iso);
+  return p ? WD_LONG[new Date(Date.UTC(p.y, p.m - 1, p.d)).getUTCDay()] : '';
+}

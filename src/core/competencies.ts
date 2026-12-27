@@ -29,21 +29,95 @@ export interface CompetenceSet {
   key: string;
 }
 
+export interface CompetenceSetInput {
+  specialtyCode: string;
+  pmCode: string;
+  title?: string;
+  pk?: CompetenceDef[];
+  ok?: CompetenceDef[];
+}
+
 const SETS: Record<string, { pk: CompetenceDef[]; ok: CompetenceDef[] }> = {
   '09.02.06|ПМ.01': { pk: PK_PM01, ok: OK_ALL },
 };
 
+let CUSTOM_SETS: Record<string, { pk: CompetenceDef[]; ok: CompetenceDef[] }> = {};
+
+/** Единый ключ набора: «специальность|ПМ.NN». */
+export function competenceKey(specialtyCode: string, pmCode: string): string {
+  const spec = String(specialtyCode || '').trim();
+  let pm = String(pmCode || '').trim().toUpperCase().replace(/\s+/g, ' ').replace(/^ПМ\.?/, 'ПМ.');
+  pm = pm.replace(/^ПМ\.(\d)$/, 'ПМ.0$1');
+  return `${spec}|${pm}`;
+}
+
+function cleanDefs(list: unknown): CompetenceDef[] {
+  if (!Array.isArray(list)) return [];
+  return list
+    .map((x: any) => ({
+      code: String(x?.code || '').trim(),
+      label: String(x?.label || x?.code || '').trim(),
+      text: String(x?.text || '').trim(),
+    }))
+    .filter((x) => x.code && x.text);
+}
+
+/** Загружает пользовательские наборы ПК/ОК (из библиотеки или JSON). */
+export function setCustomCompetenceSets(sets: unknown): void {
+  const next: Record<string, { pk: CompetenceDef[]; ok: CompetenceDef[] }> = {};
+  if (Array.isArray(sets)) {
+    for (const s of sets as CompetenceSetInput[]) {
+      const spec = String(s?.specialtyCode || '').trim();
+      const pm = String(s?.pmCode || '').trim();
+      if (!spec && !pm) continue;
+      const pk = cleanDefs(s?.pk);
+      const ok = cleanDefs(s?.ok);
+      if (!pk.length && !ok.length) continue;
+      next[competenceKey(spec, pm)] = { pk, ok };
+    }
+  }
+  CUSTOM_SETS = next;
+}
+
+export function normalizeCompetenceSets(sets: unknown): CompetenceSetInput[] {
+  const out: CompetenceSetInput[] = [];
+  if (!Array.isArray(sets)) return out;
+  for (const s of sets as CompetenceSetInput[]) {
+    const specialtyCode = String(s?.specialtyCode || '').trim();
+    const pmCode = String(s?.pmCode || '').trim();
+    const pk = cleanDefs(s?.pk);
+    const ok = cleanDefs(s?.ok);
+    if ((!specialtyCode && !pmCode) || (!pk.length && !ok.length)) continue;
+    out.push({ specialtyCode, pmCode, title: s?.title ? String(s.title) : undefined, pk, ok });
+  }
+  return out;
+}
+
+/** Встроенные наборы (для экспорта/редактирования). */
+export function builtinCompetenceSets(): CompetenceSetInput[] {
+  return [{ specialtyCode: '09.02.06', pmCode: 'ПМ.01', title: 'Сетевое и системное администрирование', pk: PK_PM01, ok: OK_ALL }];
+}
+
+/** Все наборы: пользовательские перекрывают встроенные с тем же ключом. */
+export function allCompetenceSets(): CompetenceSetInput[] {
+  const map = new Map<string, CompetenceSetInput>();
+  for (const s of builtinCompetenceSets()) map.set(competenceKey(s.specialtyCode, s.pmCode), s);
+  for (const [k, v] of Object.entries(CUSTOM_SETS)) {
+    const [spec, pm] = k.split('|');
+    map.set(k, { specialtyCode: spec, pmCode: pm, pk: v.pk, ok: v.ok });
+  }
+  return [...map.values()];
+}
+
 /**
- * Набор ПК/ОК для специальности и модуля. Пока готов для 09.02.06 · ПМ.01
- * (перечень из образца документации КАИТ № 20). Для остальных пар —
- * общие ОК 01–09 и пустой список ПК.
+ * Набор ПК/ОК для специальности и модуля: сначала пользовательские наборы,
+ * затем встроенные; для остальных пар — общие ОК 01–09 и пустой список ПК.
  */
 export function getCompetenceSet(specialtyCode: string, pmCode: string): CompetenceSet {
-  const code = pmCode.trim().toUpperCase().replace(/^ПМ\.?/, 'ПМ.').replace(/ПМ\.(\d+)$/, 'ПМ.0$1').replace('ПМ.010', 'ПМ.01');
-  const key = `${specialtyCode.trim()}|${pmCode.trim().toUpperCase().replace(/\s+/g, ' ').replace(/^ПМ(\d)/, 'ПМ.$1')}`;
-  const exact = SETS[key] || SETS[`${specialtyCode.trim()}|${code}`];
-  if (exact) return { ...exact, key: `${specialtyCode.trim()}|${code}` };
-  return { pk: [], ok: OK_ALL, key: `${specialtyCode.trim()}|${code}` };
+  const key = competenceKey(specialtyCode, pmCode);
+  const exact = CUSTOM_SETS[key] || SETS[key];
+  if (exact) return { pk: exact.pk, ok: exact.ok, key };
+  return { pk: [], ok: OK_ALL, key };
 }
 
 export const COMPETENCE_INDEX: CompetenceDef[] = [...PK_PM01, ...OK_ALL];

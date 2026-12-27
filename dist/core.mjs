@@ -52,12 +52,66 @@ var OK_ALL = [
 var SETS = {
   "09.02.06|\u041F\u041C.01": { pk: PK_PM01, ok: OK_ALL }
 };
+var CUSTOM_SETS = {};
+function competenceKey(specialtyCode, pmCode) {
+  const spec = String(specialtyCode || "").trim();
+  let pm = String(pmCode || "").trim().toUpperCase().replace(/\s+/g, " ").replace(/^ПМ\.?/, "\u041F\u041C.");
+  pm = pm.replace(/^ПМ\.(\d)$/, "\u041F\u041C.0$1");
+  return `${spec}|${pm}`;
+}
+function cleanDefs(list) {
+  if (!Array.isArray(list)) return [];
+  return list.map((x3) => ({
+    code: String(x3?.code || "").trim(),
+    label: String(x3?.label || x3?.code || "").trim(),
+    text: String(x3?.text || "").trim()
+  })).filter((x3) => x3.code && x3.text);
+}
+function setCustomCompetenceSets(sets) {
+  const next = {};
+  if (Array.isArray(sets)) {
+    for (const s of sets) {
+      const spec = String(s?.specialtyCode || "").trim();
+      const pm = String(s?.pmCode || "").trim();
+      if (!spec && !pm) continue;
+      const pk = cleanDefs(s?.pk);
+      const ok = cleanDefs(s?.ok);
+      if (!pk.length && !ok.length) continue;
+      next[competenceKey(spec, pm)] = { pk, ok };
+    }
+  }
+  CUSTOM_SETS = next;
+}
+function normalizeCompetenceSets(sets) {
+  const out = [];
+  if (!Array.isArray(sets)) return out;
+  for (const s of sets) {
+    const specialtyCode = String(s?.specialtyCode || "").trim();
+    const pmCode = String(s?.pmCode || "").trim();
+    const pk = cleanDefs(s?.pk);
+    const ok = cleanDefs(s?.ok);
+    if (!specialtyCode && !pmCode || !pk.length && !ok.length) continue;
+    out.push({ specialtyCode, pmCode, title: s?.title ? String(s.title) : void 0, pk, ok });
+  }
+  return out;
+}
+function builtinCompetenceSets() {
+  return [{ specialtyCode: "09.02.06", pmCode: "\u041F\u041C.01", title: "\u0421\u0435\u0442\u0435\u0432\u043E\u0435 \u0438 \u0441\u0438\u0441\u0442\u0435\u043C\u043D\u043E\u0435 \u0430\u0434\u043C\u0438\u043D\u0438\u0441\u0442\u0440\u0438\u0440\u043E\u0432\u0430\u043D\u0438\u0435", pk: PK_PM01, ok: OK_ALL }];
+}
+function allCompetenceSets() {
+  const map = /* @__PURE__ */ new Map();
+  for (const s of builtinCompetenceSets()) map.set(competenceKey(s.specialtyCode, s.pmCode), s);
+  for (const [k, v] of Object.entries(CUSTOM_SETS)) {
+    const [spec, pm] = k.split("|");
+    map.set(k, { specialtyCode: spec, pmCode: pm, pk: v.pk, ok: v.ok });
+  }
+  return [...map.values()];
+}
 function getCompetenceSet(specialtyCode, pmCode) {
-  const code = pmCode.trim().toUpperCase().replace(/^ПМ\.?/, "\u041F\u041C.").replace(/ПМ\.(\d+)$/, "\u041F\u041C.0$1").replace("\u041F\u041C.010", "\u041F\u041C.01");
-  const key = `${specialtyCode.trim()}|${pmCode.trim().toUpperCase().replace(/\s+/g, " ").replace(/^ПМ(\d)/, "\u041F\u041C.$1")}`;
-  const exact = SETS[key] || SETS[`${specialtyCode.trim()}|${code}`];
-  if (exact) return { ...exact, key: `${specialtyCode.trim()}|${code}` };
-  return { pk: [], ok: OK_ALL, key: `${specialtyCode.trim()}|${code}` };
+  const key = competenceKey(specialtyCode, pmCode);
+  const exact = CUSTOM_SETS[key] || SETS[key];
+  if (exact) return { pk: exact.pk, ok: exact.ok, key };
+  return { pk: [], ok: OK_ALL, key };
 }
 var COMPETENCE_INDEX = [...PK_PM01, ...OK_ALL];
 
@@ -382,6 +436,26 @@ function tabyelKind(kind) {
 function todayIso() {
   const d = /* @__PURE__ */ new Date();
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+function isWeekend(iso) {
+  const p = parseIso(iso);
+  if (!p) return false;
+  const dow = new Date(Date.UTC(p.y, p.m - 1, p.d)).getUTCDay();
+  return dow === 0 || dow === 6;
+}
+function isHoliday(iso) {
+  const p = parseIso(iso);
+  return !!p && HOLIDAYS_MM_DD.has(`${pad2(p.m)}-${pad2(p.d)}`);
+}
+var WD_SHORT = ["\u0432\u0441", "\u043F\u043D", "\u0432\u0442", "\u0441\u0440", "\u0447\u0442", "\u043F\u0442", "\u0441\u0431"];
+var WD_LONG = ["\u0432\u043E\u0441\u043A\u0440\u0435\u0441\u0435\u043D\u044C\u0435", "\u043F\u043E\u043D\u0435\u0434\u0435\u043B\u044C\u043D\u0438\u043A", "\u0432\u0442\u043E\u0440\u043D\u0438\u043A", "\u0441\u0440\u0435\u0434\u0430", "\u0447\u0435\u0442\u0432\u0435\u0440\u0433", "\u043F\u044F\u0442\u043D\u0438\u0446\u0430", "\u0441\u0443\u0431\u0431\u043E\u0442\u0430"];
+function weekdayShort(iso) {
+  const p = parseIso(iso);
+  return p ? WD_SHORT[new Date(Date.UTC(p.y, p.m - 1, p.d)).getUTCDay()] : "";
+}
+function weekdayLong(iso) {
+  const p = parseIso(iso);
+  return p ? WD_LONG[new Date(Date.UTC(p.y, p.m - 1, p.d)).getUTCDay()] : "";
 }
 
 // src/core/roster.ts
@@ -721,6 +795,1392 @@ function normalizeProject(raw) {
   };
 }
 
+// node_modules/fflate/esm/index.mjs
+import { createRequire } from "module";
+var require2 = createRequire("/");
+var _a;
+var Worker;
+var isMarkedAsUntransferable;
+try {
+  _a = require2("worker_threads"), Worker = _a.Worker, isMarkedAsUntransferable = _a.isMarkedAsUntransferable;
+} catch (e) {
+}
+var u8 = Uint8Array;
+var u16 = Uint16Array;
+var i32 = Int32Array;
+var fleb = new u8([
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  1,
+  1,
+  1,
+  1,
+  2,
+  2,
+  2,
+  2,
+  3,
+  3,
+  3,
+  3,
+  4,
+  4,
+  4,
+  4,
+  5,
+  5,
+  5,
+  5,
+  0,
+  /* unused */
+  0,
+  0,
+  /* impossible */
+  0
+]);
+var fdeb = new u8([
+  0,
+  0,
+  0,
+  0,
+  1,
+  1,
+  2,
+  2,
+  3,
+  3,
+  4,
+  4,
+  5,
+  5,
+  6,
+  6,
+  7,
+  7,
+  8,
+  8,
+  9,
+  9,
+  10,
+  10,
+  11,
+  11,
+  12,
+  12,
+  13,
+  13,
+  /* unused */
+  0,
+  0
+]);
+var clim = new u8([16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]);
+var freb = function(eb, start) {
+  var b = new u16(31);
+  for (var i3 = 0; i3 < 31; ++i3) {
+    b[i3] = start += 1 << eb[i3 - 1];
+  }
+  var r = new i32(b[30]);
+  for (var i3 = 1; i3 < 30; ++i3) {
+    for (var j = b[i3]; j < b[i3 + 1]; ++j) {
+      r[j] = j - b[i3] << 5 | i3;
+    }
+  }
+  return { b, r };
+};
+var _a = freb(fleb, 2);
+var fl = _a.b;
+var revfl = _a.r;
+fl[28] = 258, revfl[258] = 28;
+var _b = freb(fdeb, 0);
+var fd = _b.b;
+var revfd = _b.r;
+var rev = new u16(32768);
+for (i = 0; i < 32768; ++i) {
+  x = (i & 43690) >> 1 | (i & 21845) << 1;
+  x = (x & 52428) >> 2 | (x & 13107) << 2;
+  x = (x & 61680) >> 4 | (x & 3855) << 4;
+  rev[i] = ((x & 65280) >> 8 | (x & 255) << 8) >> 1;
+}
+var x;
+var i;
+var hMap = (function(cd, mb, r) {
+  var s = cd.length;
+  var i3 = 0;
+  var l = new u16(mb);
+  for (; i3 < s; ++i3) {
+    if (cd[i3])
+      ++l[cd[i3] - 1];
+  }
+  var le = new u16(mb);
+  for (i3 = 1; i3 < mb; ++i3) {
+    le[i3] = le[i3 - 1] + l[i3 - 1] << 1;
+  }
+  var co;
+  if (r) {
+    co = new u16(1 << mb);
+    var rvb = 15 - mb;
+    for (i3 = 0; i3 < s; ++i3) {
+      if (cd[i3]) {
+        var sv = i3 << 4 | cd[i3];
+        var r_1 = mb - cd[i3];
+        var v = le[cd[i3] - 1]++ << r_1;
+        for (var m = v | (1 << r_1) - 1; v <= m; ++v) {
+          co[rev[v] >> rvb] = sv;
+        }
+      }
+    }
+  } else {
+    co = new u16(s);
+    for (i3 = 0; i3 < s; ++i3) {
+      if (cd[i3]) {
+        co[i3] = rev[le[cd[i3] - 1]++] >> 15 - cd[i3];
+      }
+    }
+  }
+  return co;
+});
+var flt = new u8(288);
+for (i = 0; i < 144; ++i)
+  flt[i] = 8;
+var i;
+for (i = 144; i < 256; ++i)
+  flt[i] = 9;
+var i;
+for (i = 256; i < 280; ++i)
+  flt[i] = 7;
+var i;
+for (i = 280; i < 288; ++i)
+  flt[i] = 8;
+var i;
+var fdt = new u8(32);
+for (i = 0; i < 32; ++i)
+  fdt[i] = 5;
+var i;
+var flm = /* @__PURE__ */ hMap(flt, 9, 0);
+var flrm = /* @__PURE__ */ hMap(flt, 9, 1);
+var fdm = /* @__PURE__ */ hMap(fdt, 5, 0);
+var fdrm = /* @__PURE__ */ hMap(fdt, 5, 1);
+var max = function(a) {
+  var m = a[0];
+  for (var i3 = 1; i3 < a.length; ++i3) {
+    if (a[i3] > m)
+      m = a[i3];
+  }
+  return m;
+};
+var bits = function(d, p, m) {
+  var o = p / 8 | 0;
+  return (d[o] | d[o + 1] << 8) >> (p & 7) & m;
+};
+var bits16 = function(d, p) {
+  var o = p / 8 | 0;
+  return (d[o] | d[o + 1] << 8 | d[o + 2] << 16) >> (p & 7);
+};
+var shft = function(p) {
+  return (p + 7) / 8 | 0;
+};
+var slc = function(v, s, e) {
+  if (s == null || s < 0)
+    s = 0;
+  if (e == null || e > v.length)
+    e = v.length;
+  return new u8(v.subarray(s, e));
+};
+var ec = [
+  "unexpected EOF",
+  "invalid block type",
+  "invalid length/literal",
+  "invalid distance",
+  "stream finished",
+  "no stream handler",
+  ,
+  // determined by compression function
+  "no callback",
+  "invalid UTF-8 data",
+  "invalid extra field",
+  "date not in range 1980-2099",
+  "filename too long",
+  "stream finishing",
+  "invalid zip data",
+  // determined by unknown compression method
+  "comment too long"
+];
+var err = function(ind, msg, nt) {
+  var e = new Error(msg || ec[ind]);
+  e.code = ind;
+  if (Error.captureStackTrace)
+    Error.captureStackTrace(e, err);
+  if (!nt)
+    throw e;
+  return e;
+};
+var inflt = function(dat, st, buf, dict) {
+  var sl = dat.length, dl = dict ? dict.length : 0, tbts = sl * 8;
+  var noBuf = !buf, fst = st.i;
+  var resize = noBuf || fst != 2;
+  var final = st.f || 0, pos = st.p || 0, bt = st.b || 0, lm = st.l, dm = st.d, lbt = st.m, dbt = st.n;
+  if (!sl || final && !lm)
+    return noBuf ? new u8(0) : buf.subarray(0, st.b || 0);
+  if (noBuf)
+    buf = new u8(sl * 3);
+  var cbuf = function(l2) {
+    var bl = buf.length;
+    if (l2 > bl) {
+      var nbuf = new u8(Math.max(bl * 2, l2));
+      nbuf.set(buf);
+      buf = nbuf;
+    }
+  };
+  do {
+    if (!lm) {
+      final = bits(dat, pos, 1);
+      var type = bits(dat, pos + 1, 3);
+      pos += 3;
+      if (!type) {
+        var s = shft(pos) + 4, l = dat[s - 4] | dat[s - 3] << 8, t = s + l;
+        if (t > sl) {
+          if (fst)
+            err(0);
+          break;
+        }
+        if (resize)
+          cbuf(bt + l);
+        buf.set(dat.subarray(s, Math.min(t, s + buf.length - bt)), bt);
+        st.b = bt += l, st.p = pos = t * 8, st.f = final;
+        continue;
+      } else if (type == 1)
+        lm = flrm, dm = fdrm, lbt = 9, dbt = 5;
+      else if (type == 2) {
+        var hLit = bits(dat, pos, 31) + 257, hcLen = bits(dat, pos + 10, 15) + 4;
+        var tl = hLit + bits(dat, pos + 5, 31) + 1;
+        pos += 14;
+        var ldt = new u8(tl);
+        var clt = new u8(19);
+        for (var i3 = 0; i3 < hcLen; ++i3) {
+          clt[clim[i3]] = bits(dat, pos + i3 * 3, 7);
+        }
+        pos += hcLen * 3;
+        var clb = max(clt), clbmsk = (1 << clb) - 1;
+        var clm = hMap(clt, clb, 1);
+        for (var i3 = 0; i3 < tl; ) {
+          var r = clm[bits(dat, pos, clbmsk)];
+          pos += r & 15;
+          var s = r >> 4;
+          if (s < 16) {
+            ldt[i3++] = s;
+          } else {
+            var c = 0, n = 0;
+            if (s == 16)
+              n = 3 + bits(dat, pos, 3), pos += 2, c = ldt[i3 - 1];
+            else if (s == 17)
+              n = 3 + bits(dat, pos, 7), pos += 3;
+            else if (s == 18)
+              n = 11 + bits(dat, pos, 127), pos += 7;
+            while (n--)
+              ldt[i3++] = c;
+          }
+        }
+        var lt = ldt.subarray(0, hLit), dt = ldt.subarray(hLit);
+        lbt = max(lt);
+        dbt = max(dt);
+        lm = hMap(lt, lbt, 1);
+        dm = hMap(dt, dbt, 1);
+      } else
+        err(1);
+      if (pos > tbts) {
+        if (fst)
+          err(0);
+        break;
+      }
+    }
+    if (resize)
+      cbuf(bt + 131072);
+    var lms = (1 << lbt) - 1, dms = (1 << dbt) - 1;
+    var lpos = pos;
+    for (; ; lpos = pos) {
+      var c = lm[bits16(dat, pos) & lms], sym = c >> 4;
+      pos += c & 15;
+      if (pos > tbts) {
+        if (fst)
+          err(0);
+        break;
+      }
+      if (!c)
+        err(2);
+      if (sym < 256)
+        buf[bt++] = sym;
+      else if (sym == 256) {
+        lpos = pos, lm = null;
+        break;
+      } else {
+        var add = sym - 254;
+        if (sym > 264) {
+          var i3 = sym - 257, b = fleb[i3];
+          add = bits(dat, pos, (1 << b) - 1) + fl[i3];
+          pos += b;
+        }
+        var d = dm[bits16(dat, pos) & dms], dsym = d >> 4;
+        if (!d)
+          err(3);
+        pos += d & 15;
+        var dt = fd[dsym];
+        if (dsym > 3) {
+          var b = fdeb[dsym];
+          dt += bits16(dat, pos) & (1 << b) - 1, pos += b;
+        }
+        if (pos > tbts) {
+          if (fst)
+            err(0);
+          break;
+        }
+        if (resize)
+          cbuf(bt + 131072);
+        var end = bt + add;
+        if (bt < dt) {
+          var shift = dl - dt, dend = Math.min(dt, end);
+          if (shift + bt < 0)
+            err(3);
+          for (; bt < dend; ++bt)
+            buf[bt] = dict[shift + bt];
+        }
+        for (; bt < end; ++bt)
+          buf[bt] = buf[bt - dt];
+      }
+    }
+    st.l = lm, st.p = lpos, st.b = bt, st.f = final;
+    if (lm)
+      final = 1, st.m = lbt, st.d = dm, st.n = dbt;
+  } while (!final && (resize || bt < buf.length));
+  return bt != buf.length && noBuf ? slc(buf, 0, bt) : buf.subarray(0, bt);
+};
+var wbits = function(d, p, v) {
+  v <<= p & 7;
+  var o = p / 8 | 0;
+  d[o] |= v;
+  d[o + 1] |= v >> 8;
+};
+var wbits16 = function(d, p, v) {
+  v <<= p & 7;
+  var o = p / 8 | 0;
+  d[o] |= v;
+  d[o + 1] |= v >> 8;
+  d[o + 2] |= v >> 16;
+};
+var hTree = function(d, mb) {
+  var t = [];
+  for (var i3 = 0; i3 < d.length; ++i3) {
+    if (d[i3])
+      t.push({ s: i3, f: d[i3] });
+  }
+  var s = t.length;
+  var t2 = t.slice();
+  if (s <= 1) {
+    var c = s && t[0].s;
+    var v = new u8(c + 1);
+    v[c] = 1;
+    return { t: v, l: 1 };
+  }
+  t.sort(function(a, b) {
+    return a.f - b.f;
+  });
+  t.push({ s: -1, f: 25001 });
+  var l = t[0], r = t[1], i0 = 0, i1 = 1, i22 = 2;
+  t[0] = { s: -1, f: l.f + r.f, l, r };
+  while (i1 != s - 1) {
+    l = t[t[i0].f < t[i22].f ? i0++ : i22++];
+    r = t[i0 != i1 && t[i0].f < t[i22].f ? i0++ : i22++];
+    t[i1++] = { s: -1, f: l.f + r.f, l, r };
+  }
+  var maxSym = t2[0].s;
+  for (var i3 = 1; i3 < s; ++i3) {
+    if (t2[i3].s > maxSym)
+      maxSym = t2[i3].s;
+  }
+  var tr2 = new u16(maxSym + 1);
+  var mbt = ln(t[i1 - 1], tr2, 0);
+  if (mbt > mb) {
+    var i3 = 0, dt = 0;
+    var lft = mbt - mb, cst = 1 << lft;
+    t2.sort(function(a, b) {
+      return tr2[b.s] - tr2[a.s] || a.f - b.f;
+    });
+    for (; i3 < s; ++i3) {
+      var i2_1 = t2[i3].s;
+      if (tr2[i2_1] > mb) {
+        dt += cst - (1 << mbt - tr2[i2_1]);
+        tr2[i2_1] = mb;
+      } else
+        break;
+    }
+    dt >>= lft;
+    while (dt > 0) {
+      var i2_2 = t2[i3].s;
+      if (tr2[i2_2] < mb)
+        dt -= 1 << mb - tr2[i2_2]++ - 1;
+      else
+        ++i3;
+    }
+    for (; i3 >= 0 && dt; --i3) {
+      var i2_3 = t2[i3].s;
+      if (tr2[i2_3] == mb) {
+        --tr2[i2_3];
+        ++dt;
+      }
+    }
+    mbt = mb;
+  }
+  return { t: new u8(tr2), l: mbt };
+};
+var ln = function(n, l, d) {
+  return n.s == -1 ? Math.max(ln(n.l, l, d + 1), ln(n.r, l, d + 1)) : l[n.s] = d;
+};
+var lc = function(c) {
+  var s = c.length;
+  while (s && !c[--s])
+    ;
+  var cl = new u16(++s);
+  var cli = 0, cln = c[0], cls = 1;
+  var w = function(v) {
+    cl[cli++] = v;
+  };
+  for (var i3 = 1; i3 <= s; ++i3) {
+    if (c[i3] == cln && i3 != s)
+      ++cls;
+    else {
+      if (!cln && cls > 2) {
+        for (; cls > 138; cls -= 138)
+          w(32754);
+        if (cls > 2) {
+          w(cls > 10 ? cls - 11 << 5 | 28690 : cls - 3 << 5 | 12305);
+          cls = 0;
+        }
+      } else if (cls > 3) {
+        w(cln), --cls;
+        for (; cls > 6; cls -= 6)
+          w(8304);
+        if (cls > 2)
+          w(cls - 3 << 5 | 8208), cls = 0;
+      }
+      while (cls--)
+        w(cln);
+      cls = 1;
+      cln = c[i3];
+    }
+  }
+  return { c: cl.subarray(0, cli), n: s };
+};
+var clen = function(cf, cl) {
+  var l = 0;
+  for (var i3 = 0; i3 < cl.length; ++i3)
+    l += cf[i3] * cl[i3];
+  return l;
+};
+var wfblk = function(out, pos, dat) {
+  var s = dat.length;
+  var o = shft(pos + 2);
+  out[o] = s;
+  out[o + 1] = s >> 8;
+  out[o + 2] = out[o] ^ 255;
+  out[o + 3] = out[o + 1] ^ 255;
+  for (var i3 = 0; i3 < s; ++i3)
+    out[o + i3 + 4] = dat[i3];
+  return (o + 4 + s) * 8;
+};
+var wblk = function(dat, out, final, syms, lf, df, eb, li, bs, bl, p) {
+  wbits(out, p++, final);
+  ++lf[256];
+  var _a3 = hTree(lf, 15), dlt = _a3.t, mlb = _a3.l;
+  var _b3 = hTree(df, 15), ddt = _b3.t, mdb = _b3.l;
+  var _c = lc(dlt), lclt = _c.c, nlc = _c.n;
+  var _d = lc(ddt), lcdt = _d.c, ndc = _d.n;
+  var lcfreq = new u16(19);
+  for (var i3 = 0; i3 < lclt.length; ++i3)
+    ++lcfreq[lclt[i3] & 31];
+  for (var i3 = 0; i3 < lcdt.length; ++i3)
+    ++lcfreq[lcdt[i3] & 31];
+  var _e = hTree(lcfreq, 7), lct = _e.t, mlcb = _e.l;
+  var nlcc = 19;
+  for (; nlcc > 4 && !lct[clim[nlcc - 1]]; --nlcc)
+    ;
+  var flen = bl + 5 << 3;
+  var ftlen = clen(lf, flt) + clen(df, fdt) + eb;
+  var dtlen = clen(lf, dlt) + clen(df, ddt) + eb + 14 + 3 * nlcc + clen(lcfreq, lct) + 2 * lcfreq[16] + 3 * lcfreq[17] + 7 * lcfreq[18];
+  if (bs >= 0 && flen <= ftlen && flen <= dtlen)
+    return wfblk(out, p, dat.subarray(bs, bs + bl));
+  var lm, ll, dm, dl;
+  wbits(out, p, 1 + (dtlen < ftlen)), p += 2;
+  if (dtlen < ftlen) {
+    lm = hMap(dlt, mlb, 0), ll = dlt, dm = hMap(ddt, mdb, 0), dl = ddt;
+    var llm = hMap(lct, mlcb, 0);
+    wbits(out, p, nlc - 257);
+    wbits(out, p + 5, ndc - 1);
+    wbits(out, p + 10, nlcc - 4);
+    p += 14;
+    for (var i3 = 0; i3 < nlcc; ++i3)
+      wbits(out, p + 3 * i3, lct[clim[i3]]);
+    p += 3 * nlcc;
+    var lcts = [lclt, lcdt];
+    for (var it = 0; it < 2; ++it) {
+      var clct = lcts[it];
+      for (var i3 = 0; i3 < clct.length; ++i3) {
+        var len = clct[i3] & 31;
+        wbits(out, p, llm[len]), p += lct[len];
+        if (len > 15)
+          wbits(out, p, clct[i3] >> 5 & 127), p += clct[i3] >> 12;
+      }
+    }
+  } else {
+    lm = flm, ll = flt, dm = fdm, dl = fdt;
+  }
+  for (var i3 = 0; i3 < li; ++i3) {
+    var sym = syms[i3];
+    if (sym > 255) {
+      var len = sym >> 18 & 31;
+      wbits16(out, p, lm[len + 257]), p += ll[len + 257];
+      if (len > 7)
+        wbits(out, p, sym >> 23 & 31), p += fleb[len];
+      var dst = sym & 31;
+      wbits16(out, p, dm[dst]), p += dl[dst];
+      if (dst > 3)
+        wbits16(out, p, sym >> 5 & 8191), p += fdeb[dst];
+    } else {
+      wbits16(out, p, lm[sym]), p += ll[sym];
+    }
+  }
+  wbits16(out, p, lm[256]);
+  return p + ll[256];
+};
+var deo = /* @__PURE__ */ new i32([65540, 131080, 131088, 131104, 262176, 1048704, 1048832, 2114560, 2117632]);
+var et = /* @__PURE__ */ new u8(0);
+var dflt = function(dat, lvl, plvl, pre, post, st) {
+  var s = st.z == null ? dat.length : st.z;
+  var o = new u8(pre + s + 5 * (1 + Math.ceil(s / 7e3)) + post);
+  var w = o.subarray(pre, o.length - post);
+  var lst = st.l;
+  var pos = (st.r || 0) & 7, wi = st.w || 0;
+  if (lvl) {
+    if (pos)
+      w[0] = st.r >> 3;
+    var opt = deo[lvl - 1];
+    var n = opt >> 13, c = opt & 8191;
+    var msk_1 = (1 << plvl) - 1;
+    var prev = st.p || new u16(32768), head = st.h || new u16(msk_1 + 1);
+    var bs1_1 = Math.ceil(plvl / 3), bs2_1 = 2 * bs1_1;
+    var hsh = function(i4) {
+      return (dat[i4] ^ dat[i4 + 1] << bs1_1 ^ dat[i4 + 2] << bs2_1) & msk_1;
+    };
+    var syms = new i32(25e3);
+    var lf = new u16(288), df = new u16(32);
+    var lc_1 = 0, eb = 0, i3 = st.i || 0, li = 0, bs = wi;
+    for (; i3 + 2 < s; ++i3) {
+      var hv = hsh(i3);
+      var imod = i3 & 32767, pimod = head[hv];
+      prev[imod] = pimod;
+      head[hv] = imod;
+      if (wi <= i3) {
+        var rem = s - i3;
+        if ((lc_1 > 7e3 || li > 24576) && (rem > 423 || !lst)) {
+          pos = wblk(dat, w, 0, syms, lf, df, eb, li, bs, i3 - bs, pos);
+          li = lc_1 = eb = 0, bs = i3;
+          for (var j = 0; j < 286; ++j)
+            lf[j] = 0;
+          for (var j = 0; j < 30; ++j)
+            df[j] = 0;
+        }
+        var l = 2, d = 0, ch_1 = c, dif = imod - pimod & 32767;
+        if (rem > 2 && hv == hsh(i3 - dif)) {
+          var maxn = Math.min(n, rem) - 1;
+          var maxd = Math.min(32767, i3);
+          var ml = Math.min(258, rem);
+          while (dif <= maxd && --ch_1 && imod != pimod) {
+            if (dat[i3 + l] == dat[i3 + l - dif]) {
+              var nl = 0;
+              for (; nl < ml && dat[i3 + nl] == dat[i3 + nl - dif]; ++nl)
+                ;
+              if (nl > l) {
+                l = nl, d = dif;
+                if (nl > maxn)
+                  break;
+                var mmd = Math.min(dif, nl - 2);
+                var md = 0;
+                for (var j = 0; j < mmd; ++j) {
+                  var ti = i3 - dif + j & 32767;
+                  var pti = prev[ti];
+                  var cd = ti - pti & 32767;
+                  if (cd > md)
+                    md = cd, pimod = ti;
+                }
+              }
+            }
+            imod = pimod, pimod = prev[imod];
+            dif += imod - pimod & 32767;
+          }
+        }
+        if (d) {
+          syms[li++] = 268435456 | revfl[l] << 18 | revfd[d];
+          var lin = revfl[l] & 31, din = revfd[d] & 31;
+          eb += fleb[lin] + fdeb[din];
+          ++lf[257 + lin];
+          ++df[din];
+          wi = i3 + l;
+          ++lc_1;
+        } else {
+          syms[li++] = dat[i3];
+          ++lf[dat[i3]];
+        }
+      }
+    }
+    for (i3 = Math.max(i3, wi); i3 < s; ++i3) {
+      syms[li++] = dat[i3];
+      ++lf[dat[i3]];
+    }
+    pos = wblk(dat, w, lst, syms, lf, df, eb, li, bs, i3 - bs, pos);
+    if (!lst) {
+      st.r = pos & 7 | w[pos / 8 | 0] << 3;
+      pos -= 7;
+      st.h = head, st.p = prev, st.i = i3;
+    }
+  } else {
+    var z = Math.max(s, wi + lst);
+    for (var i3 = wi; i3 < z; i3 += 65535) {
+      var e = i3 + 65535;
+      if (e >= s) {
+        w[pos / 8 | 0] = lst;
+        e = s;
+      }
+      pos = wfblk(w, pos + 1, dat.subarray(i3, e));
+    }
+    st.i = s;
+  }
+  return slc(o, 0, pre + shft(pos) + post);
+};
+var crct = /* @__PURE__ */ (function() {
+  var t = new Int32Array(256);
+  for (var i3 = 0; i3 < 256; ++i3) {
+    var c = i3, k = 9;
+    while (--k)
+      c = (c & 1 && -306674912) ^ c >>> 1;
+    t[i3] = c;
+  }
+  return t;
+})();
+var crc = function() {
+  var c = -1;
+  return {
+    p: function(d) {
+      var cr = c;
+      for (var i3 = 0; i3 < d.length; ++i3)
+        cr = crct[cr & 255 ^ d[i3]] ^ cr >>> 8;
+      c = cr;
+    },
+    d: function() {
+      return ~c;
+    }
+  };
+};
+var dopt = function(dat, opt, pre, post, st) {
+  if (!st) {
+    st = { l: 1 };
+    if (opt.dictionary) {
+      var dict = opt.dictionary.subarray(-32768);
+      var newDat = new u8(dict.length + dat.length);
+      newDat.set(dict);
+      newDat.set(dat, dict.length);
+      dat = newDat;
+      st.w = dict.length;
+    }
+  }
+  return dflt(dat, opt.level == null ? 6 : opt.level, opt.mem == null ? st.l ? Math.ceil(Math.max(8, Math.min(13, Math.log(dat.length))) * 1.5) : 20 : 12 + opt.mem, pre, post, st);
+};
+var mrg = function(a, b) {
+  var o = {};
+  for (var k in a)
+    o[k] = a[k];
+  for (var k in b)
+    o[k] = b[k];
+  return o;
+};
+var b2 = function(d, b) {
+  return d[b] | d[b + 1] << 8;
+};
+var b4 = function(d, b) {
+  return (d[b] | d[b + 1] << 8 | d[b + 2] << 16 | d[b + 3] << 24) >>> 0;
+};
+var b8 = function(d, b) {
+  return b4(d, b) + b4(d, b + 4) * 4294967296;
+};
+var wbytes = function(d, b, v) {
+  for (; v; ++b)
+    d[b] = v, v >>>= 8;
+};
+var wbytes8 = function(d, b, v) {
+  for (; v; ++b)
+    v -= d[b] = v % 256, v /= 256;
+};
+function deflateSync(data, opts) {
+  return dopt(data, opts || {}, 0, 0);
+}
+function inflateSync(data, opts) {
+  return inflt(data, { i: 2 }, opts && opts.out, opts && opts.dictionary);
+}
+var fltn = function(d, p, t, o) {
+  for (var k in d) {
+    var val = d[k], n = p + k, op = o;
+    if (Array.isArray(val))
+      op = mrg(o, val[1]), val = val[0];
+    if (ArrayBuffer.isView(val))
+      t[n] = [val, op];
+    else {
+      t[n += "/"] = [new u8(0), op];
+      fltn(val, n, t, o);
+    }
+  }
+};
+var te = typeof TextEncoder != "undefined" && /* @__PURE__ */ new TextEncoder();
+var td = typeof TextDecoder != "undefined" && /* @__PURE__ */ new TextDecoder();
+var tds = 0;
+try {
+  td.decode(et, { stream: true });
+  tds = 1;
+} catch (e) {
+}
+var dutf8 = function(d) {
+  for (var r = "", i3 = 0; ; ) {
+    var c = d[i3++];
+    var eb = (c > 127) + (c > 223) + (c > 239);
+    if (i3 + eb > d.length)
+      return { s: r, r: slc(d, i3 - 1) };
+    if (!eb)
+      r += String.fromCharCode(c);
+    else if (eb == 3) {
+      c = ((c & 15) << 18 | (d[i3++] & 63) << 12 | (d[i3++] & 63) << 6 | d[i3++] & 63) - 65536, r += String.fromCharCode(55296 | c >> 10, 56320 | c & 1023);
+    } else if (eb & 1)
+      r += String.fromCharCode((c & 31) << 6 | d[i3++] & 63);
+    else
+      r += String.fromCharCode((c & 15) << 12 | (d[i3++] & 63) << 6 | d[i3++] & 63);
+  }
+};
+function strToU8(str2, latin1) {
+  if (latin1) {
+    var ar_1 = new u8(str2.length);
+    for (var i3 = 0; i3 < str2.length; ++i3)
+      ar_1[i3] = str2.charCodeAt(i3);
+    return ar_1;
+  }
+  if (te)
+    return te.encode(str2);
+  var l = str2.length;
+  var ar = new u8(str2.length + (str2.length >> 1));
+  var ai = 0;
+  var w = function(v) {
+    ar[ai++] = v;
+  };
+  for (var i3 = 0; i3 < l; ++i3) {
+    if (ai + 5 > ar.length) {
+      var n = new u8(ai + 8 + (l - i3 << 1));
+      n.set(ar);
+      ar = n;
+    }
+    var c = str2.charCodeAt(i3);
+    if (c < 128 || latin1)
+      w(c);
+    else if (c < 2048)
+      w(192 | c >> 6), w(128 | c & 63);
+    else if (c > 55295 && c < 57344)
+      c = 65536 + ((c & 1023) << 10) | str2.charCodeAt(++i3) & 1023, w(240 | c >> 18), w(128 | c >> 12 & 63), w(128 | c >> 6 & 63), w(128 | c & 63);
+    else
+      w(224 | c >> 12), w(128 | c >> 6 & 63), w(128 | c & 63);
+  }
+  return slc(ar, 0, ai);
+}
+function strFromU8(dat, latin1) {
+  if (latin1) {
+    var r = "";
+    for (var i3 = 0; i3 < dat.length; i3 += 16384)
+      r += String.fromCharCode.apply(null, dat.subarray(i3, i3 + 16384));
+    return r;
+  } else if (td) {
+    return td.decode(dat);
+  } else {
+    var _a3 = dutf8(dat), s = _a3.s, r = _a3.r;
+    if (r.length)
+      err(8);
+    return s;
+  }
+}
+var slzh = function(d, b) {
+  return b + 30 + b2(d, b + 26) + b2(d, b + 28);
+};
+var dzs = function(d, u2, c) {
+  return u2 ? strFromU8(d) : c ? c(d) : strFromU8(d, true);
+};
+var rzd = function(e) {
+  return new Date((e >> 25) + 1980, (e >> 21 & 15) - 1, e >> 16 & 31, e >> 11 & 31, e >> 5 & 63, (e & 31) << 1);
+};
+var zh = function(d, b, c) {
+  var fnl = b2(d, b + 28), efl = b2(d, b + 30), fn = dzs(d.subarray(b + 46, b + 46 + fnl), b2(d, b + 8) & 2048, c), es = b + 46 + fnl;
+  var _a3 = z64hs(d, es, efl, b4(d, b + 20), b4(d, b + 24), b4(d, b + 42)), sc = _a3[0], su = _a3[1], off = _a3[2];
+  return [b2(d, b + 10), rzd(b4(d, b + 12)), sc, su, fn, es + efl + b2(d, b + 32), b4(d, b + 38), off];
+};
+var z64hs = function(d, b, l, sc, su, off) {
+  var nsc = sc == 4294967295, nsu = su == 4294967295, noff = off == 4294967295, e = b + l;
+  var nf = nsc + nsu + noff;
+  if (nf) {
+    for (; b + 4 < e; b += 4 + b2(d, b + 2)) {
+      if (b2(d, b) == 1) {
+        return [
+          nsc ? b8(d, b + 4 + 8 * nsu) : sc,
+          nsu ? b8(d, b + 4) : su,
+          noff ? b8(d, b + 4 + 8 * (nsu + nsc)) : off,
+          1
+        ];
+      }
+    }
+  }
+  return [sc, su, off, 0];
+};
+var exfl = function(ex) {
+  var le = 0;
+  if (ex) {
+    for (var k in ex) {
+      var l = ex[k].length;
+      le += l + 4;
+    }
+  }
+  if (le > 65535)
+    err(9);
+  return le;
+};
+var z64es = function(su, sc, lh) {
+  return Math.max(su, sc, lh) > 4294967295 ? lh < 0 ? 20 : 28 : 0;
+};
+var wzh = function(d, b, f, fn, u2, c, ce, co) {
+  var fl3 = fn.length, col = co && co.length;
+  var ex = f.extra, su = f.size;
+  if (ex && ex[1])
+    err(9);
+  wbytes(d, b, ce >= 0 ? 33639248 : 67324752), b += 4;
+  if (ce >= 0)
+    d[b++] = 20, d[b++] = f.os;
+  d[b] = 20, b += 2;
+  d[b++] = f.flag << 1 | (c < 0 && 8), d[b++] = u2 && 8;
+  d[b++] = f.compression, d[b++] = f.compression >> 8;
+  var dt = new Date(f.mtime == null ? Date.now() : f.mtime), y = dt.getFullYear() - 1980;
+  if (y < 0 || y > 119)
+    err(10);
+  wbytes(d, b, y << 25 | dt.getMonth() + 1 << 21 | dt.getDate() << 16 | dt.getHours() << 11 | dt.getMinutes() << 5 | dt.getSeconds() >> 1), b += 4;
+  if (c >= 0) {
+    var z64s = z64es(su, c, ce);
+    if (z64s) {
+      var z64e = new u8(z64s - 4);
+      ex = mrg(ex || {}, { 1: z64e });
+      wbytes8(z64e, 0, su);
+      wbytes8(z64e, 8, c);
+      if (ce >= 0) {
+        wbytes8(z64e, 16, ce);
+        ce = 4294967295;
+      }
+      su = c = 4294967295;
+    }
+    wbytes(d, b, f.crc);
+    wbytes(d, b + 4, c);
+    wbytes(d, b + 8, su);
+  }
+  wbytes(d, b + 12, fl3);
+  wbytes(d, b + 14, exfl(ex)), b += 16;
+  if (ce >= 0) {
+    wbytes(d, b, col);
+    wbytes(d, b + 6, f.attrs);
+    wbytes(d, b + 10, ce), b += 14;
+  }
+  d.set(fn, b);
+  b += fl3;
+  for (var k in ex) {
+    var exf = ex[k], l = exf.length;
+    wbytes(d, b, +k);
+    wbytes(d, b + 2, l);
+    d.set(exf, b + 4), b += 4 + l;
+  }
+  if (col)
+    d.set(co, b), b += col;
+  return b;
+};
+var zfl = function(c, e) {
+  return c > 65535 || e > 4294967295 ? 98 : 22;
+};
+var wzf = function(o, b, p, c, d, e) {
+  if (c > 65535 || e > 4294967295) {
+    wbytes(o, b, 101075792);
+    o[b + 4] = 44;
+    o[b + 12] = o[b + 14] = 45;
+    wbytes8(o, b + 24, c);
+    wbytes8(o, b + 32, c);
+    wbytes8(o, b + 40, d);
+    wbytes8(o, b + 48, e);
+    wbytes(o, b + 56, 117853008);
+    wbytes8(o, b + 64, b + p);
+    o[b + 72] = 1;
+    c = 65535, d = e = 4294967295, b += 76;
+  }
+  wbytes(o, b, 101010256);
+  wbytes(o, b + 8, c);
+  wbytes(o, b + 10, c);
+  wbytes(o, b + 12, d);
+  wbytes(o, b + 16, e);
+};
+function zipSync(data, opts) {
+  if (!opts)
+    opts = {};
+  var r = /* @__PURE__ */ Object.create(null);
+  var files = [];
+  fltn(data, "", r, opts);
+  var o = 0;
+  var tot = 0;
+  for (var fn in r) {
+    var _a3 = r[fn], file = _a3[0], p = _a3[1];
+    var compression = p.level == 0 ? 0 : 8;
+    var f = strToU8(fn), s = f.length;
+    var com = p.comment, m = com && strToU8(com), ms = m ? m.length : 0;
+    var exl = exfl(p.extra);
+    if (s > 65535)
+      err(11);
+    if (ms > 65535)
+      err(15);
+    var d = compression ? deflateSync(file, p) : file, l = d.length;
+    var c = crc();
+    c.p(file);
+    files.push(mrg(p, {
+      size: file.length,
+      crc: c.d(),
+      c: d,
+      f,
+      m,
+      u: s != fn.length || m && com.length != ms,
+      o,
+      compression
+    }));
+    var linc = 30 + s + exl + z64es(file.length, l, -1) + l;
+    tot += linc + 46 + s + exl + z64es(file.length, l, o) + ms;
+    o += linc;
+  }
+  var out = new u8(tot + zfl(files.length, o)), oe = o, cdl = tot - o;
+  for (var i3 = 0; i3 < files.length; ++i3) {
+    var f = files[i3];
+    out.set(f.c, wzh(out, f.o, f, f.f, f.u, f.c.length, -1));
+    o = wzh(out, o, f, f.f, f.u, f.c.length, f.o, f.m);
+  }
+  wzf(out, o, 0, files.length, cdl, oe);
+  return out;
+}
+function unzipSync(data, opts) {
+  var files = /* @__PURE__ */ Object.create(null);
+  var l = data.length;
+  var e = l - 22;
+  for (; b4(data, e) != 101010256; --e) {
+    if (e < 0 || l - e > 65558)
+      err(13);
+  }
+  ;
+  var c = b2(data, e + 8);
+  var o = b4(data, e + 16);
+  if (b4(data, e - 20) == 117853008) {
+    var ze = b8(data, e - 12);
+    if (b4(data, ze) == 101075792) {
+      c = b4(data, ze + 32);
+      o = b8(data, ze + 48);
+    }
+  }
+  if (!c)
+    return files;
+  var fltr = opts && opts.filter;
+  var fnd = opts && opts.filenameDecoder;
+  for (var i3 = 0; i3 < c; ++i3) {
+    var _a3 = zh(data, o, fnd), c_1 = _a3[0], mtm = _a3[1], sc = _a3[2], su = _a3[3], fn = _a3[4], no = _a3[5], ea = _a3[6], off = _a3[7], b = slzh(data, off);
+    o = no;
+    if (o > l || b + sc > l || c_1 == 8 && su > sc * 1032)
+      err(13);
+    if (!fltr || fltr({
+      name: fn,
+      compression: c_1,
+      mtime: mtm,
+      attrs: ea,
+      size: sc,
+      originalSize: su
+    })) {
+      if (!c_1)
+        files[fn] = slc(data, b, b + sc);
+      else if (c_1 == 8)
+        files[fn] = inflateSync(data.subarray(b, b + sc), { out: new u8(su) });
+      else
+        err(14, "unknown compression type " + c_1);
+    }
+  }
+  return files;
+}
+
+// src/core/xlsx/writer.ts
+var STYLE = {
+  default: 0,
+  title: 1,
+  caption: 2,
+  meta: 3,
+  header: 4,
+  day: 5,
+  fio: 6,
+  total: 7,
+  note: 8,
+  sign: 9,
+  center: 10,
+  org: 11
+};
+var STYLES_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<fonts count="6">
+<font><sz val="10"/><name val="Times New Roman"/><family val="1"/></font>
+<font><b/><sz val="12"/><name val="Times New Roman"/><family val="1"/></font>
+<font><sz val="8"/><name val="Times New Roman"/><family val="1"/></font>
+<font><b/><sz val="9"/><name val="Times New Roman"/><family val="1"/></font>
+<font><sz val="8"/><name val="Times New Roman"/><family val="1"/></font>
+<font><b/><sz val="10"/><name val="Times New Roman"/><family val="1"/></font>
+</fonts>
+<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>
+<borders count="2">
+<border><left/><right/><top/><bottom/><diagonal/></border>
+<border><left style="thin"><color auto="1"/></left><right style="thin"><color auto="1"/></right><top style="thin"><color auto="1"/></top><bottom style="thin"><color auto="1"/></bottom><diagonal/></border>
+</borders>
+<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+<cellXfs count="12">
+<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>
+<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>
+<xf numFmtId="0" fontId="3" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+<xf numFmtId="0" fontId="5" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+<xf numFmtId="0" fontId="4" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="left" vertical="top" wrapText="1"/></xf>
+<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>
+<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+<xf numFmtId="0" fontId="5" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+</cellXfs>
+<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
+<dxfs count="0"/>
+<tableStyles count="0" defaultTableStyle="TableStyleMedium2" defaultPivotStyle="PivotStyleLight16"/>
+</styleSheet>`;
+function esc(s) {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+}
+function colName(n) {
+  let s = "";
+  let x3 = n;
+  while (x3 > 0) {
+    const m = (x3 - 1) % 26;
+    s = String.fromCharCode(65 + m) + s;
+    x3 = Math.floor((x3 - 1) / 26);
+  }
+  return s;
+}
+function sanitizeSheetName(name, used) {
+  let base = (name || "\u041B\u0438\u0441\u0442").replace(/[\[\]:*?/\\]/g, " ").replace(/\s+/g, " ").trim();
+  if (!base) base = "\u041B\u0438\u0441\u0442";
+  if (base.length > 31) base = base.slice(0, 31).trim();
+  let candidate = base;
+  let i3 = 2;
+  while (used.has(candidate.toLowerCase())) {
+    const suffix = ` (${i3})`;
+    candidate = base.slice(0, 31 - suffix.length).trim() + suffix;
+    i3++;
+  }
+  used.add(candidate.toLowerCase());
+  return candidate;
+}
+function sheetXml(sheet) {
+  const cols = (sheet.cols || []).map((c) => `<col min="${c.min}" max="${c.max}" width="${c.width}" customWidth="1"/>`).join("");
+  const rows = [];
+  sheet.rows.forEach((row2, idx) => {
+    if (!row2) return;
+    const r = idx + 1;
+    const cells = Object.entries(row2.cells || {}).map(([cIdx, cell]) => ({ c: Number(cIdx), cell })).filter((x3) => x3.c >= 1).sort((a, b) => a.c - b.c);
+    if (!cells.length) return;
+    const htAttr = row2.ht ? ` ht="${row2.ht}" customHeight="1"` : "";
+    const cellsXml = cells.map(({ c, cell }) => {
+      const ref = `${colName(c)}${r}`;
+      const s = cell.style != null ? ` s="${cell.style}"` : "";
+      if (cell.num != null && Number.isFinite(cell.num)) {
+        return `<c r="${ref}"${s}><v>${cell.num}</v></c>`;
+      }
+      if (cell.text != null && cell.text !== "") {
+        return `<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${esc(cell.text)}</t></is></c>`;
+      }
+      return `<c r="${ref}"${s}/>`;
+    }).join("");
+    rows.push(`<row r="${r}"${htAttr}>${cellsXml}</row>`);
+  });
+  const merges = sheet.merges?.length ? `<mergeCells count="${sheet.merges.length}">${sheet.merges.map((m) => `<mergeCell ref="${m}"/>`).join("")}</mergeCells>` : "";
+  const orientation = sheet.landscape === false ? "portrait" : "landscape";
+  const pane = sheet.freeze ? `<pane ySplit="${sheet.freeze}" topLeftCell="A${sheet.freeze + 1}" activePane="bottomLeft" state="frozen"/>` : "";
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>
+<dimension ref="${sheet.printArea || "A1:A1"}"/>
+<sheetViews><sheetView workbookViewId="0" showGridLines="0">${pane}</sheetView></sheetViews>
+<sheetFormatPr defaultRowHeight="15"/>
+<cols>${cols}</cols>
+<sheetData>${rows.join("")}</sheetData>
+${merges}
+<printOptions horizontalCentered="1"/>
+<pageMargins left="0.35" right="0.2" top="0.35" bottom="0.35" header="0.2" footer="0.2"/>
+<pageSetup paperSize="9" orientation="${orientation}" fitToWidth="1" fitToHeight="1"/>
+</worksheet>`;
+}
+function buildXlsx(sheetsIn) {
+  if (!sheetsIn.length) throw new Error("\u041D\u0435\u0442 \u043B\u0438\u0441\u0442\u043E\u0432 \u0434\u043B\u044F \u043A\u043D\u0438\u0433\u0438 XLSX");
+  const used = /* @__PURE__ */ new Set();
+  const sheets = sheetsIn.map((s) => ({ ...s, name: sanitizeSheetName(s.name, used) }));
+  const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+<Default Extension="xml" ContentType="application/xml"/>
+<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
+${sheets.map((_, i3) => `<Override PartName="/xl/worksheets/sheet${i3 + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}
+</Types>`;
+  const rootRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+</Relationships>`;
+  const workbook = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+<bookViews><workbookView/></bookViews>
+<sheets>${sheets.map((s, i3) => `<sheet name="${esc(s.name)}" sheetId="${i3 + 1}" r:id="rId${i3 + 1}"/>`).join("")}</sheets>
+<calcPr calcId="191029"/>
+</workbook>`;
+  const wbRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+${sheets.map((_, i3) => `<Relationship Id="rId${i3 + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i3 + 1}.xml"/>`).join("")}
+<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+</Relationships>`;
+  const files = {
+    "[Content_Types].xml": strToU8(contentTypes),
+    "_rels/.rels": strToU8(rootRels),
+    "xl/workbook.xml": strToU8(workbook),
+    "xl/_rels/workbook.xml.rels": strToU8(wbRels),
+    "xl/styles.xml": strToU8(STYLES_XML)
+  };
+  sheets.forEach((s, i3) => {
+    files[`xl/worksheets/sheet${i3 + 1}.xml`] = strToU8(sheetXml(s));
+  });
+  return zipSync(files, { level: 6 });
+}
+
+// src/core/xlsx/tabyel.ts
+var TAYBEL_DAY_COUNT = 31;
+var TAYBEL_FIRST_DAY_COL = 3;
+var TAYBEL_TOTAL_COL = TAYBEL_FIRST_DAY_COL + TAYBEL_DAY_COUNT;
+var LAST_COL = colName(TAYBEL_TOTAL_COL);
+var TABYEL_MARK_LABELS = [
+  { mark: "X", label: "\u041E\u0442\u0440\u0430\u0431\u043E\u0442\u0430\u043D\u043E \u2014 X" },
+  { mark: "V", label: "\u041E\u0442\u0440\u0430\u0431\u043E\u0442\u0430\u043D\u043E \u2014 V" },
+  { mark: "+", label: "\u041E\u0442\u0440\u0430\u0431\u043E\u0442\u0430\u043D\u043E \u2014 +" },
+  { mark: "-", label: "\u041D\u0435 \u043E\u0442\u0440\u0430\u0431\u043E\u0442\u0430\u043D\u043E \u0431\u0435\u0437 \u0443\u0432\u0430\u0436\u0438\u0442\u0435\u043B\u044C\u043D\u043E\u0439 \u043F\u0440\u0438\u0447\u0438\u043D\u044B \u2014 -" },
+  { mark: "\u041D", label: "\u041D\u0435 \u043E\u0442\u0440\u0430\u0431\u043E\u0442\u0430\u043D\u043E \u0431\u0435\u0437 \u0443\u0432\u0430\u0436\u0438\u0442\u0435\u043B\u044C\u043D\u043E\u0439 \u043F\u0440\u0438\u0447\u0438\u043D\u044B \u2014 \u041D" },
+  { mark: "\u0411\u041B", label: "\u0411\u043E\u043B\u044C\u043D\u0438\u0447\u043D\u044B\u0439 \u043B\u0438\u0441\u0442 \u2014 \u0411\u041B" },
+  { mark: "\u042D", label: "\u042D\u043B\u0435\u043A\u0442\u0440\u043E\u043D\u043D\u043E\u0435 \u043E\u0431\u0443\u0447\u0435\u043D\u0438\u0435 \u2014 \u042D" }
+];
+var WORKED_MARKS = /* @__PURE__ */ new Set(["X", "V", "+"]);
+function isWorkedMark(mark) {
+  return WORKED_MARKS.has(String(mark || "").trim().toUpperCase());
+}
+function normOrg(name) {
+  return (name || "").trim().toLowerCase().replace(/\s+/g, " ");
+}
+function groupByOrg(students) {
+  const map = /* @__PURE__ */ new Map();
+  for (const st of students) {
+    const name = (st.organization.name || "").trim();
+    const key = normOrg(name) || "__empty__";
+    if (!map.has(key)) {
+      map.set(key, {
+        orgName: name || "\u041E\u0440\u0433\u0430\u043D\u0438\u0437\u0430\u0446\u0438\u044F \u043D\u0435 \u0443\u043A\u0430\u0437\u0430\u043D\u0430",
+        orgKey: key,
+        supervisor: (st.organization.supervisor || "").trim(),
+        students: []
+      });
+    }
+    const g = map.get(key);
+    if (!g.supervisor && st.organization.supervisor) g.supervisor = st.organization.supervisor.trim();
+    g.students.push(st);
+  }
+  return [...map.values()].sort((a, b) => a.orgName.localeCompare(b.orgName, "ru"));
+}
+function tabyelMarkFor(st, flow, iso) {
+  const marks = st.tabyelMarks || {};
+  if (Object.prototype.hasOwnProperty.call(marks, iso)) return { mark: marks[iso] || "", manual: true };
+  const inPeriod = compareIso(iso, flow.periodFrom || "0000-01-01") >= 0 && compareIso(iso, flow.periodTo || "9999-12-31") <= 0;
+  return { mark: inPeriod && isWorkday(iso) ? "X" : "", manual: false };
+}
+function tabyelStudentRow(st, flow, year, month) {
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const marks = [];
+  let worked = 0;
+  for (let d = 1; d <= TAYBEL_DAY_COUNT; d++) {
+    const iso = isoDate(year, month, d);
+    const inMonth = d <= daysInMonth;
+    const inPeriod = inMonth && compareIso(iso, flow.periodFrom || "0000-01-01") >= 0 && compareIso(iso, flow.periodTo || "9999-12-31") <= 0;
+    const workday = inMonth && isWorkday(iso);
+    const m = inMonth ? tabyelMarkFor(st, flow, iso) : { mark: "", manual: false };
+    if (isWorkedMark(m.mark)) worked++;
+    marks.push({ iso, mark: m.mark, manual: m.manual, inPeriod, workday });
+  }
+  return { studentId: st.id, fio: st.fio, marks, worked, total: worked };
+}
+function tabyelRowTotal(row2, singleMonth, attendDays) {
+  const hasManual = row2.marks.some((m) => m.manual);
+  const n = attendDays == null ? null : Number(attendDays);
+  if (!hasManual && singleMonth && n != null && Number.isFinite(n)) return n;
+  return row2.worked;
+}
+function buildTabyelModel(flow, students) {
+  const months = monthsBetween(flow.periodFrom, flow.periodTo);
+  const singleMonth = months.length === 1;
+  const groups = groupByOrg(students);
+  const sheets = [];
+  for (const m of months) {
+    for (const g of groups) {
+      const sorted = [...g.students].sort((a, b) => a.fio.localeCompare(b.fio, "ru"));
+      const rows = sorted.map((st) => {
+        const row2 = tabyelStudentRow(st, flow, m.year, m.month);
+        row2.total = tabyelRowTotal(row2, singleMonth, st.characteristic.attendDays);
+        return row2;
+      });
+      const manual = /* @__PURE__ */ new Set();
+      for (const r of rows) for (const c of r.marks) if (c.manual && c.mark) manual.add(c.mark);
+      const shortOrg = g.orgName.replace(/«|»|"/g, "").trim().slice(0, 18).trim() || "\u041E\u0440\u0433\u0430\u043D\u0438\u0437\u0430\u0446\u0438\u044F";
+      sheets.push({
+        sheetName: `${shortOrg} ${monthTitle(m.year, m.month).replace(" \u0433.", "")}`,
+        orgName: g.orgName,
+        orgSupervisor: g.supervisor,
+        year: m.year,
+        month: m.month,
+        daysInMonth: new Date(Date.UTC(m.year, m.month, 0)).getUTCDate(),
+        students: rows,
+        manualMarks: [...manual]
+      });
+    }
+  }
+  return { flow, sheets };
+}
+function makeTabyelSheet(flow, s) {
+  const { orgName, orgSupervisor, year, month } = s;
+  const rows = [];
+  const push = (r2, ht, cells) => {
+    rows[r2 - 1] = { ht, cells };
+  };
+  const merged = (text, style, r2, ht) => push(r2, ht, { 1: { text, style } });
+  merged(`\u0422\u0430\u0431\u0435\u043B\u044C \u043F\u0440\u043E\u0445\u043E\u0436\u0434\u0435\u043D\u0438\u044F \u043F\u0440\u043E\u0438\u0437\u0432\u043E\u0434\u0441\u0442\u0432\u0435\u043D\u043D\u043E\u0439 \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438 \u043E\u0431\u0443\u0447\u0430\u044E\u0449\u0438\u043C\u0438\u0441\u044F`.replace("\u043F\u0440\u043E\u0438\u0437\u0432\u043E\u0434\u0441\u0442\u0432\u0435\u043D\u043D\u043E\u0439", flow.kind === "\u0443\u0447\u0435\u0431\u043D\u0430\u044F" ? "\u0443\u0447\u0435\u0431\u043D\u043E\u0439" : "\u043F\u0440\u043E\u0438\u0437\u0432\u043E\u0434\u0441\u0442\u0432\u0435\u043D\u043D\u043E\u0439"), STYLE.title, 1, 30);
+  merged(orgName, STYLE.org, 2, 24);
+  merged("(\u041D\u0430\u0438\u043C\u0435\u043D\u043E\u0432\u0430\u043D\u0438\u0435 \u043F\u0440\u0435\u0434\u043F\u0440\u0438\u044F\u0442\u0438\u044F/\u043E\u0440\u0433\u0430\u043D\u0438\u0437\u0430\u0446\u0438\u0438)", STYLE.caption, 3);
+  merged(`\u2116 \u0433\u0440\u0443\u043F\u043F\u044B ${flow.group || "__________"}`, STYLE.meta, 4);
+  merged(`\u0428\u0438\u0444\u0440 \u0438 \u043D\u0430\u0438\u043C\u0435\u043D\u043E\u0432\u0430\u043D\u0438\u0435 \u0441\u043F\u0435\u0446\u0438\u0430\u043B\u044C\u043D\u043E\u0441\u0442\u0438/\u043F\u0440\u043E\u0444\u0435\u0441\u0441\u0438\u0438 ${flow.specialtyCode} ${flow.specialtyName}`, STYLE.meta, 5);
+  merged(monthTitle(year, month), STYLE.center, 6);
+  merged("(\u043C\u0435\u0441\u044F\u0446)", STYLE.caption, 7);
+  push(8, 6, {});
+  const headerCells = {
+    1: { text: "\u2116 \u043F/\u043F", style: STYLE.header },
+    2: { text: "\u0424\u0430\u043C\u0438\u043B\u0438\u044F \u0418\u043C\u044F \u041E\u0442\u0447\u0435\u0441\u0442\u0432\u043E", style: STYLE.header }
+  };
+  for (let d = 1; d <= TAYBEL_DAY_COUNT; d++) {
+    headerCells[TAYBEL_FIRST_DAY_COL + d - 1] = { text: String(d), style: STYLE.header };
+  }
+  headerCells[TAYBEL_TOTAL_COL] = { text: "\u0418\u0442\u043E\u0433\u043E \u0434\u043D\u0435\u0439", style: STYLE.header };
+  push(9, 34, headerCells);
+  let r = 10;
+  s.students.forEach((row2, i3) => {
+    const cells = {
+      1: { num: i3 + 1, style: STYLE.day },
+      2: { text: row2.fio || "\u0411\u0435\u0437 \u0424\u0418\u041E", style: STYLE.fio }
+    };
+    for (let d = 1; d <= TAYBEL_DAY_COUNT; d++) {
+      const col = TAYBEL_FIRST_DAY_COL + d - 1;
+      cells[col] = { text: row2.marks[d - 1]?.mark || "", style: STYLE.day };
+    }
+    cells[TAYBEL_TOTAL_COL] = { num: row2.total, style: STYLE.total };
+    push(r, 22, cells);
+    r++;
+  });
+  r += 1;
+  merged("", STYLE.default, r, 6);
+  r++;
+  merged(
+    "\u041E\u0442\u0440\u0430\u0431\u043E\u0442\u0430\u043D\u043D\u044B\u0435 \u0434\u043D\u0438 \u043F\u0440\u0430\u043A\u0442\u0438\u0447\u0435\u0441\u043A\u043E\u0439 \u043F\u043E\u0434\u0433\u043E\u0442\u043E\u0432\u043A\u0438 \u043E\u0442\u043C\u0435\u0447\u0430\u044E\u0442\u0441\u044F \u0441\u0438\u043C\u0432\u043E\u043B\u043E\u043C (X, V, + \u0438 \u043F\u0440.), \u043D\u0435\u043E\u0442\u0440\u0430\u0431\u043E\u0442\u0430\u043D\u043D\u044B\u0435 \u0434\u043D\u0438 \u0431\u0435\u0437 \u0443\u0432\u0430\u0436\u0438\u0442\u0435\u043B\u044C\u043D\u043E\u0439 \u043F\u0440\u0438\u0447\u0438\u043D\u044B \u2014 \u0441\u0438\u043C\u0432\u043E\u043B\u043E\u043C (-, \u041D), \u0431\u043E\u043B\u044C\u043D\u0438\u0447\u043D\u044B\u0439 \u043B\u0438\u0441\u0442 \u2014 (\u0411\u041B), \u0434\u043D\u0438 \u0441 \u043F\u0440\u0438\u043C\u0435\u043D\u0435\u043D\u0438\u0435\u043C \u044D\u043B\u0435\u043A\u0442\u0440\u043E\u043D\u043D\u043E\u0433\u043E \u043E\u0431\u0443\u0447\u0435\u043D\u0438\u044F (\u042D).",
+    STYLE.note,
+    r,
+    34
+  );
+  r += 2;
+  merged(`\u0420\u0443\u043A\u043E\u0432\u043E\u0434\u0438\u0442\u0435\u043B\u044C \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438 \u043E\u0442 \u0413\u0411\u041F\u041E\u0423 \u041A\u0410\u0418\u0422 \u2116 20 ______________/ ${flow.collegeSupervisor || "________________"}/`, STYLE.sign, r, 20);
+  r++;
+  merged(`\u0420\u0443\u043A\u043E\u0432\u043E\u0434\u0438\u0442\u0435\u043B\u044C \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438 \u043E\u0442 \u041E\u0440\u0433\u0430\u043D\u0438\u0437\u0430\u0446\u0438\u0438 ______________/ ${orgSupervisor || "________________"}/`, STYLE.sign, r, 20);
+  r++;
+  merged("\u041C.\u041F.", STYLE.sign, r, 18);
+  const lastRow = r;
+  const merges = [];
+  for (let i3 = 1; i3 <= 7; i3++) merges.push(`A${i3}:${LAST_COL}${i3}`);
+  merges.push(`A${r - 4}:${LAST_COL}${r - 4}`);
+  merges.push(`A${r - 2}:${LAST_COL}${r - 2}`);
+  merges.push(`A${r - 1}:${LAST_COL}${r - 1}`);
+  const cols = [
+    { min: 1, max: 1, width: 4.5 },
+    { min: 2, max: 2, width: 30 },
+    { min: 3, max: TAYBEL_TOTAL_COL - 1, width: 2.9 },
+    { min: TAYBEL_TOTAL_COL, max: TAYBEL_TOTAL_COL, width: 9 }
+  ];
+  return {
+    name: s.sheetName,
+    landscape: true,
+    cols,
+    rows,
+    merges,
+    printArea: `A1:${LAST_COL}${lastRow}`
+  };
+}
+function buildTabyelWorkbook(flow, students) {
+  const from = parseIso(flow.periodFrom);
+  const to = parseIso(flow.periodTo);
+  if (!from || !to || compareIso(flow.periodFrom, flow.periodTo) > 0) {
+    throw new Error("\u0414\u043B\u044F \u0442\u0430\u0431\u0435\u043B\u044F \u0443\u043A\u0430\u0436\u0438\u0442\u0435 \u043F\u0435\u0440\u0438\u043E\u0434 \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438: \u0434\u0430\u0442\u0443 \u043D\u0430\u0447\u0430\u043B\u0430 \u0438 \u0434\u0430\u0442\u0443 \u043E\u043A\u043E\u043D\u0447\u0430\u043D\u0438\u044F");
+  }
+  if (!students.length) throw new Error("\u0412 \u043F\u0430\u043A\u0435\u0442\u0435 \u043D\u0435\u0442 \u0441\u0442\u0443\u0434\u0435\u043D\u0442\u043E\u0432 \u0434\u043B\u044F \u0442\u0430\u0431\u0435\u043B\u044F");
+  const model = buildTabyelModel(flow, students);
+  const sheets = model.sheets.map((s) => makeTabyelSheet(flow, s));
+  const infos = model.sheets.map((s) => ({
+    sheetName: s.sheetName,
+    orgName: s.orgName,
+    year: s.year,
+    month: s.month,
+    studentsCount: s.students.length
+  }));
+  return { data: buildXlsx(sheets), sheets: infos };
+}
+function attendanceInfo(flow, st) {
+  const months = monthsBetween(flow.periodFrom, flow.periodTo);
+  let worked = 0;
+  for (const m of months) worked += tabyelStudentRow(st, flow, m.year, m.month).worked;
+  const calendar = countWorkdays(flow.periodFrom, flow.periodTo);
+  const hasManual = Object.keys(st.tabyelMarks || {}).length > 0;
+  const raw = st.characteristic?.attendDays;
+  const manualNum = raw == null || !Number.isFinite(Number(raw)) ? null : Number(raw);
+  if (hasManual) return { calendar, tabyel: worked, hasManual, value: worked, source: "tabyel", mismatch: manualNum != null && manualNum !== worked };
+  if (manualNum != null) return { calendar, tabyel: worked, hasManual, value: manualNum, source: "manual", mismatch: false };
+  return { calendar, tabyel: worked, hasManual, value: calendar, source: "calendar", mismatch: false };
+}
+
 // src/core/validate.ts
 function validateFlow(flow) {
   const out = [];
@@ -772,6 +2232,10 @@ function validateStudent(flow, st) {
     return typeof v === "number" && Number.isFinite(v);
   }).length;
   if (!gradeCount) out.push({ level: "warn", field: "grades", message: "\u041E\u0446\u0435\u043D\u043A\u0438 \u041F\u041A/\u041E\u041A \u043D\u0435 \u0432\u044B\u0441\u0442\u0430\u0432\u043B\u0435\u043D\u044B" });
+  const att = attendanceInfo(flow, st);
+  if (att.mismatch) {
+    out.push({ level: "warn", field: "attendDays", message: `\u041A\u043E\u043B\u0438\u0447\u0435\u0441\u0442\u0432\u043E \u0432\u044B\u0445\u043E\u0434\u043E\u0432 \u0432 \u0445\u0430\u0440\u0430\u043A\u0442\u0435\u0440\u0438\u0441\u0442\u0438\u043A\u0435 () \u043D\u0435 \u0441\u043E\u0432\u043F\u0430\u0434\u0430\u0435\u0442 \u0441 \u0442\u0430\u0431\u0435\u043B\u0435\u043C ()` });
+  }
   if (!st.characteristic.special.trim() && !st.characteristic.incentives.trim()) {
     out.push({ level: "warn", field: "special", message: "\u041D\u0435 \u0437\u0430\u043F\u043E\u043B\u043D\u0435\u043D\u044B \u043E\u0441\u043E\u0431\u044B\u0435 \u043F\u043E\u043A\u0430\u0437\u0430\u0442\u0435\u043B\u0438 \u0445\u0430\u0440\u0430\u043A\u0442\u0435\u0440\u0438\u0441\u0442\u0438\u043A\u0438" });
   }
@@ -1785,17 +3249,17 @@ var toHsl = (hex) => {
     2,
     4
   ].map((index) => parseInt(hex.slice(index, index + 2), 16) / 255);
-  const max2 = Math.max(red, green, blue);
+  const max3 = Math.max(red, green, blue);
   const min = Math.min(red, green, blue);
-  const lightness = (max2 + min) / 2;
-  const range = max2 - min;
+  const lightness = (max3 + min) / 2;
+  const range = max3 - min;
   if (range === 0) return {
     hue: 0,
     saturation: 0,
     lightness
   };
   return {
-    hue: (max2 === red ? ((green - blue) / range + 6) % 6 : max2 === green ? (blue - red) / range + 2 : (red - green) / range + 4) * 60,
+    hue: (max3 === red ? ((green - blue) / range + 6) % 6 : max3 === green ? (blue - red) / range + 2 : (red - green) / range + 4) * 60,
     saturation: range / (1 - Math.abs(2 * lightness - 1)),
     lightness
   };
@@ -2273,7 +3737,7 @@ var bytesOfWords = (words) => {
   for (let index = 0; index < bytes.length; index++) bytes[index] = words[index >> 2] >>> 24 - (index & 3) * 8;
   return bytes;
 };
-var rotateRight = (word, bits2) => word >>> bits2 | word << 32 - bits2;
+var rotateRight = (word, bits3) => word >>> bits3 | word << 32 - bits3;
 var SHA1_ROUND_CONSTANTS = Int32Array.of(1518500249, 1859775393, 2400959708, 3395469782);
 var SHA256_ROUND_CONSTANTS = Int32Array.of(1116352408, 1899447441, 3049323471, 3921009573, 961987163, 1508970993, 2453635748, 2870763221, 3624381080, 310598401, 607225278, 1426881987, 1925078388, 2162078206, 2614888103, 3248222580, 3835390401, 4022224774, 264347078, 604807628, 770255983, 1249150122, 1555081692, 1996064986, 2554220882, 2821834349, 2952996808, 3210313671, 3336571891, 3584528711, 113926993, 338241895, 666307205, 773529912, 1294757372, 1396182291, 1695183700, 1986661051, 2177026350, 2456956037, 2730485921, 2820302411, 3259730800, 3345764771, 3516065817, 3600352804, 4094571909, 275423344, 430227734, 506948616, 659060556, 883997877, 958139571, 1322822218, 1537002063, 1747873779, 1955562222, 2024104815, 2227730452, 2361852424, 2428436474, 2756734187, 3204031479, 3329325298);
 var SHA256_INITIAL_HASH = [
@@ -9280,10 +10744,10 @@ var pathIn = (path, ...packages) => {
   for (const parts of packages) for (const key of parts.keys()) if (isSamePart(key, path)) return key;
   return path;
 };
-var u8 = Uint8Array;
-var u16 = Uint16Array;
-var i32 = Int32Array;
-var fleb = new u8([
+var u82 = Uint8Array;
+var u162 = Uint16Array;
+var i322 = Int32Array;
+var fleb2 = new u82([
   0,
   0,
   0,
@@ -9317,7 +10781,7 @@ var fleb = new u8([
   0,
   0
 ]);
-var fdeb = new u8([
+var fdeb2 = new u82([
   0,
   0,
   0,
@@ -9351,7 +10815,7 @@ var fdeb = new u8([
   0,
   0
 ]);
-var clim = new u8([
+var clim2 = new u82([
   16,
   17,
   18,
@@ -9372,93 +10836,93 @@ var clim = new u8([
   1,
   15
 ]);
-var freb = function(eb, start) {
-  var b = new u16(31);
+var freb2 = function(eb, start) {
+  var b = new u162(31);
   for (var i3 = 0; i3 < 31; ++i3) b[i3] = start += 1 << eb[i3 - 1];
-  var r = new i32(b[30]);
+  var r = new i322(b[30]);
   for (var i3 = 1; i3 < 30; ++i3) for (var j = b[i3]; j < b[i3 + 1]; ++j) r[j] = j - b[i3] << 5 | i3;
   return {
     b,
     r
   };
 };
-var _a = freb(fleb, 2);
-var fl = _a.b;
-var revfl = _a.r;
-fl[28] = 258, revfl[258] = 28;
-var _b = freb(fdeb, 0);
-var fd = _b.b;
-var revfd = _b.r;
-var rev = new u16(32768);
-for (i = 0; i < 32768; ++i) {
-  x = (i & 43690) >> 1 | (i & 21845) << 1;
-  x = (x & 52428) >> 2 | (x & 13107) << 2;
-  x = (x & 61680) >> 4 | (x & 3855) << 4;
-  rev[i] = ((x & 65280) >> 8 | (x & 255) << 8) >> 1;
+var _a2 = freb2(fleb2, 2);
+var fl2 = _a2.b;
+var revfl2 = _a2.r;
+fl2[28] = 258, revfl2[258] = 28;
+var _b2 = freb2(fdeb2, 0);
+var fd2 = _b2.b;
+var revfd2 = _b2.r;
+var rev2 = new u162(32768);
+for (i2 = 0; i2 < 32768; ++i2) {
+  x2 = (i2 & 43690) >> 1 | (i2 & 21845) << 1;
+  x2 = (x2 & 52428) >> 2 | (x2 & 13107) << 2;
+  x2 = (x2 & 61680) >> 4 | (x2 & 3855) << 4;
+  rev2[i2] = ((x2 & 65280) >> 8 | (x2 & 255) << 8) >> 1;
 }
-var x;
-var i;
-var hMap = (function(cd, mb, r) {
+var x2;
+var i2;
+var hMap2 = (function(cd, mb, r) {
   var s = cd.length;
   var i3 = 0;
-  var l = new u16(mb);
+  var l = new u162(mb);
   for (; i3 < s; ++i3) if (cd[i3]) ++l[cd[i3] - 1];
-  var le = new u16(mb);
+  var le = new u162(mb);
   for (i3 = 1; i3 < mb; ++i3) le[i3] = le[i3 - 1] + l[i3 - 1] << 1;
   var co;
   if (r) {
-    co = new u16(1 << mb);
+    co = new u162(1 << mb);
     var rvb = 15 - mb;
     for (i3 = 0; i3 < s; ++i3) if (cd[i3]) {
       var sv = i3 << 4 | cd[i3];
       var r_1 = mb - cd[i3];
       var v = le[cd[i3] - 1]++ << r_1;
-      for (var m = v | (1 << r_1) - 1; v <= m; ++v) co[rev[v] >> rvb] = sv;
+      for (var m = v | (1 << r_1) - 1; v <= m; ++v) co[rev2[v] >> rvb] = sv;
     }
   } else {
-    co = new u16(s);
-    for (i3 = 0; i3 < s; ++i3) if (cd[i3]) co[i3] = rev[le[cd[i3] - 1]++] >> 15 - cd[i3];
+    co = new u162(s);
+    for (i3 = 0; i3 < s; ++i3) if (cd[i3]) co[i3] = rev2[le[cd[i3] - 1]++] >> 15 - cd[i3];
   }
   return co;
 });
-var flt = new u8(288);
-for (i = 0; i < 144; ++i) flt[i] = 8;
-var i;
-for (i = 144; i < 256; ++i) flt[i] = 9;
-var i;
-for (i = 256; i < 280; ++i) flt[i] = 7;
-var i;
-for (i = 280; i < 288; ++i) flt[i] = 8;
-var i;
-var fdt = new u8(32);
-for (i = 0; i < 32; ++i) fdt[i] = 5;
-var i;
-var flm = /* @__PURE__ */ hMap(flt, 9, 0);
-var flrm = /* @__PURE__ */ hMap(flt, 9, 1);
-var fdm = /* @__PURE__ */ hMap(fdt, 5, 0);
-var fdrm = /* @__PURE__ */ hMap(fdt, 5, 1);
-var max = function(a) {
+var flt2 = new u82(288);
+for (i2 = 0; i2 < 144; ++i2) flt2[i2] = 8;
+var i2;
+for (i2 = 144; i2 < 256; ++i2) flt2[i2] = 9;
+var i2;
+for (i2 = 256; i2 < 280; ++i2) flt2[i2] = 7;
+var i2;
+for (i2 = 280; i2 < 288; ++i2) flt2[i2] = 8;
+var i2;
+var fdt2 = new u82(32);
+for (i2 = 0; i2 < 32; ++i2) fdt2[i2] = 5;
+var i2;
+var flm2 = /* @__PURE__ */ hMap2(flt2, 9, 0);
+var flrm2 = /* @__PURE__ */ hMap2(flt2, 9, 1);
+var fdm2 = /* @__PURE__ */ hMap2(fdt2, 5, 0);
+var fdrm2 = /* @__PURE__ */ hMap2(fdt2, 5, 1);
+var max2 = function(a) {
   var m = a[0];
   for (var i3 = 1; i3 < a.length; ++i3) if (a[i3] > m) m = a[i3];
   return m;
 };
-var bits = function(d, p, m) {
+var bits2 = function(d, p, m) {
   var o = p / 8 | 0;
   return (d[o] | d[o + 1] << 8) >> (p & 7) & m;
 };
-var bits16 = function(d, p) {
+var bits162 = function(d, p) {
   var o = p / 8 | 0;
   return (d[o] | d[o + 1] << 8 | d[o + 2] << 16) >> (p & 7);
 };
-var shft = function(p) {
+var shft2 = function(p) {
   return (p + 7) / 8 | 0;
 };
-var slc = function(v, s, e) {
+var slc2 = function(v, s, e) {
   if (s == null || s < 0) s = 0;
   if (e == null || e > v.length) e = v.length;
-  return new u8(v.subarray(s, e));
+  return new u82(v.subarray(s, e));
 };
-var ec = [
+var ec2 = [
   "unexpected EOF",
   "invalid block type",
   "invalid length/literal",
@@ -9474,24 +10938,24 @@ var ec = [
   "stream finishing",
   "invalid zip data"
 ];
-var err = function(ind, msg, nt) {
-  var e = new Error(msg || ec[ind]);
+var err2 = function(ind, msg, nt) {
+  var e = new Error(msg || ec2[ind]);
   e.code = ind;
-  if (Error.captureStackTrace) Error.captureStackTrace(e, err);
+  if (Error.captureStackTrace) Error.captureStackTrace(e, err2);
   if (!nt) throw e;
   return e;
 };
-var inflt = function(dat, st, buf, dict) {
+var inflt2 = function(dat, st, buf, dict) {
   var sl = dat.length, dl = dict ? dict.length : 0;
-  if (!sl || st.f && !st.l) return buf || new u8(0);
+  if (!sl || st.f && !st.l) return buf || new u82(0);
   var noBuf = !buf;
   var resize = noBuf || st.i != 2;
   var noSt = st.i;
-  if (noBuf) buf = new u8(sl * 3);
+  if (noBuf) buf = new u82(sl * 3);
   var cbuf = function(l2) {
     var bl = buf.length;
     if (l2 > bl) {
-      var nbuf = new u8(Math.max(bl * 2, l2));
+      var nbuf = new u82(Math.max(bl * 2, l2));
       nbuf.set(buf);
       buf = nbuf;
     }
@@ -9500,51 +10964,51 @@ var inflt = function(dat, st, buf, dict) {
   var tbts = sl * 8;
   do {
     if (!lm) {
-      final = bits(dat, pos, 1);
-      var type = bits(dat, pos + 1, 3);
+      final = bits2(dat, pos, 1);
+      var type = bits2(dat, pos + 1, 3);
       pos += 3;
       if (!type) {
-        var s = shft(pos) + 4, l = dat[s - 4] | dat[s - 3] << 8, t = s + l;
+        var s = shft2(pos) + 4, l = dat[s - 4] | dat[s - 3] << 8, t = s + l;
         if (t > sl) {
-          if (noSt) err(0);
+          if (noSt) err2(0);
           break;
         }
         if (resize) cbuf(bt + l);
         buf.set(dat.subarray(s, t), bt);
         st.b = bt += l, st.p = pos = t * 8, st.f = final;
         continue;
-      } else if (type == 1) lm = flrm, dm = fdrm, lbt = 9, dbt = 5;
+      } else if (type == 1) lm = flrm2, dm = fdrm2, lbt = 9, dbt = 5;
       else if (type == 2) {
-        var hLit = bits(dat, pos, 31) + 257, hcLen = bits(dat, pos + 10, 15) + 4;
-        var tl = hLit + bits(dat, pos + 5, 31) + 1;
+        var hLit = bits2(dat, pos, 31) + 257, hcLen = bits2(dat, pos + 10, 15) + 4;
+        var tl = hLit + bits2(dat, pos + 5, 31) + 1;
         pos += 14;
-        var ldt = new u8(tl);
-        var clt = new u8(19);
-        for (var i3 = 0; i3 < hcLen; ++i3) clt[clim[i3]] = bits(dat, pos + i3 * 3, 7);
+        var ldt = new u82(tl);
+        var clt = new u82(19);
+        for (var i3 = 0; i3 < hcLen; ++i3) clt[clim2[i3]] = bits2(dat, pos + i3 * 3, 7);
         pos += hcLen * 3;
-        var clb = max(clt), clbmsk = (1 << clb) - 1;
-        var clm = hMap(clt, clb, 1);
+        var clb = max2(clt), clbmsk = (1 << clb) - 1;
+        var clm = hMap2(clt, clb, 1);
         for (var i3 = 0; i3 < tl; ) {
-          var r = clm[bits(dat, pos, clbmsk)];
+          var r = clm[bits2(dat, pos, clbmsk)];
           pos += r & 15;
           var s = r >> 4;
           if (s < 16) ldt[i3++] = s;
           else {
             var c = 0, n = 0;
-            if (s == 16) n = 3 + bits(dat, pos, 3), pos += 2, c = ldt[i3 - 1];
-            else if (s == 17) n = 3 + bits(dat, pos, 7), pos += 3;
-            else if (s == 18) n = 11 + bits(dat, pos, 127), pos += 7;
+            if (s == 16) n = 3 + bits2(dat, pos, 3), pos += 2, c = ldt[i3 - 1];
+            else if (s == 17) n = 3 + bits2(dat, pos, 7), pos += 3;
+            else if (s == 18) n = 11 + bits2(dat, pos, 127), pos += 7;
             while (n--) ldt[i3++] = c;
           }
         }
         var lt = ldt.subarray(0, hLit), dt = ldt.subarray(hLit);
-        lbt = max(lt);
-        dbt = max(dt);
-        lm = hMap(lt, lbt, 1);
-        dm = hMap(dt, dbt, 1);
-      } else err(1);
+        lbt = max2(lt);
+        dbt = max2(dt);
+        lm = hMap2(lt, lbt, 1);
+        dm = hMap2(dt, dbt, 1);
+      } else err2(1);
       if (pos > tbts) {
-        if (noSt) err(0);
+        if (noSt) err2(0);
         break;
       }
     }
@@ -9552,13 +11016,13 @@ var inflt = function(dat, st, buf, dict) {
     var lms = (1 << lbt) - 1, dms = (1 << dbt) - 1;
     var lpos = pos;
     for (; ; lpos = pos) {
-      var c = lm[bits16(dat, pos) & lms], sym = c >> 4;
+      var c = lm[bits162(dat, pos) & lms], sym = c >> 4;
       pos += c & 15;
       if (pos > tbts) {
-        if (noSt) err(0);
+        if (noSt) err2(0);
         break;
       }
-      if (!c) err(2);
+      if (!c) err2(2);
       if (sym < 256) buf[bt++] = sym;
       else if (sym == 256) {
         lpos = pos, lm = null;
@@ -9566,27 +11030,27 @@ var inflt = function(dat, st, buf, dict) {
       } else {
         var add = sym - 254;
         if (sym > 264) {
-          var i3 = sym - 257, b = fleb[i3];
-          add = bits(dat, pos, (1 << b) - 1) + fl[i3];
+          var i3 = sym - 257, b = fleb2[i3];
+          add = bits2(dat, pos, (1 << b) - 1) + fl2[i3];
           pos += b;
         }
-        var d = dm[bits16(dat, pos) & dms], dsym = d >> 4;
-        if (!d) err(3);
+        var d = dm[bits162(dat, pos) & dms], dsym = d >> 4;
+        if (!d) err2(3);
         pos += d & 15;
-        var dt = fd[dsym];
+        var dt = fd2[dsym];
         if (dsym > 3) {
-          var b = fdeb[dsym];
-          dt += bits16(dat, pos) & (1 << b) - 1, pos += b;
+          var b = fdeb2[dsym];
+          dt += bits162(dat, pos) & (1 << b) - 1, pos += b;
         }
         if (pos > tbts) {
-          if (noSt) err(0);
+          if (noSt) err2(0);
           break;
         }
         if (resize) cbuf(bt + 131072);
         var end = bt + add;
         if (bt < dt) {
           var shift = dl - dt, dend = Math.min(dt, end);
-          if (shift + bt < 0) err(3);
+          if (shift + bt < 0) err2(3);
           for (; bt < dend; ++bt) buf[bt] = dict[shift + bt];
         }
         for (; bt < end; ++bt) buf[bt] = buf[bt - dt];
@@ -9595,22 +11059,22 @@ var inflt = function(dat, st, buf, dict) {
     st.l = lm, st.p = lpos, st.b = bt, st.f = final;
     if (lm) final = 1, st.m = lbt, st.d = dm, st.n = dbt;
   } while (!final);
-  return bt != buf.length && noBuf ? slc(buf, 0, bt) : buf.subarray(0, bt);
+  return bt != buf.length && noBuf ? slc2(buf, 0, bt) : buf.subarray(0, bt);
 };
-var wbits = function(d, p, v) {
+var wbits2 = function(d, p, v) {
   v <<= p & 7;
   var o = p / 8 | 0;
   d[o] |= v;
   d[o + 1] |= v >> 8;
 };
-var wbits16 = function(d, p, v) {
+var wbits162 = function(d, p, v) {
   v <<= p & 7;
   var o = p / 8 | 0;
   d[o] |= v;
   d[o + 1] |= v >> 8;
   d[o + 2] |= v >> 16;
 };
-var hTree = function(d, mb) {
+var hTree2 = function(d, mb) {
   var t = [];
   for (var i3 = 0; i3 < d.length; ++i3) if (d[i3]) t.push({
     s: i3,
@@ -9619,11 +11083,11 @@ var hTree = function(d, mb) {
   var s = t.length;
   var t2 = t.slice();
   if (!s) return {
-    t: et,
+    t: et2,
     l: 0
   };
   if (s == 1) {
-    var v = new u8(t[0].s + 1);
+    var v = new u82(t[0].s + 1);
     v[t[0].s] = 1;
     return {
       t: v,
@@ -9656,8 +11120,8 @@ var hTree = function(d, mb) {
   }
   var maxSym = t2[0].s;
   for (var i3 = 1; i3 < s; ++i3) if (t2[i3].s > maxSym) maxSym = t2[i3].s;
-  var tr2 = new u16(maxSym + 1);
-  var mbt = ln(t[i1 - 1], tr2, 0);
+  var tr2 = new u162(maxSym + 1);
+  var mbt = ln2(t[i1 - 1], tr2, 0);
   if (mbt > mb) {
     var i3 = 0, dt = 0;
     var lft = mbt - mb, cst = 1 << lft;
@@ -9687,17 +11151,17 @@ var hTree = function(d, mb) {
     mbt = mb;
   }
   return {
-    t: new u8(tr2),
+    t: new u82(tr2),
     l: mbt
   };
 };
-var ln = function(n, l, d) {
-  return n.s == -1 ? Math.max(ln(n.l, l, d + 1), ln(n.r, l, d + 1)) : l[n.s] = d;
+var ln2 = function(n, l, d) {
+  return n.s == -1 ? Math.max(ln2(n.l, l, d + 1), ln2(n.r, l, d + 1)) : l[n.s] = d;
 };
-var lc = function(c) {
+var lc2 = function(c) {
   var s = c.length;
   while (s && !c[--s]) ;
-  var cl = new u16(++s);
+  var cl = new u162(++s);
   var cli = 0, cln = c[0], cls = 1;
   var w = function(v) {
     cl[cli++] = v;
@@ -9724,14 +11188,14 @@ var lc = function(c) {
     n: s
   };
 };
-var clen = function(cf, cl) {
+var clen2 = function(cf, cl) {
   var l = 0;
   for (var i3 = 0; i3 < cl.length; ++i3) l += cf[i3] * cl[i3];
   return l;
 };
-var wfblk = function(out, pos, dat) {
+var wfblk2 = function(out, pos, dat) {
   var s = dat.length;
-  var o = shft(pos + 2);
+  var o = shft2(pos + 2);
   out[o] = s & 255;
   out[o + 1] = s >> 8;
   out[o + 2] = out[o] ^ 255;
@@ -9739,59 +11203,59 @@ var wfblk = function(out, pos, dat) {
   for (var i3 = 0; i3 < s; ++i3) out[o + i3 + 4] = dat[i3];
   return (o + 4 + s) * 8;
 };
-var wblk = function(dat, out, final, syms, lf, df, eb, li, bs, bl, p) {
-  wbits(out, p++, final);
+var wblk2 = function(dat, out, final, syms, lf, df, eb, li, bs, bl, p) {
+  wbits2(out, p++, final);
   ++lf[256];
-  var _a3 = hTree(lf, 15), dlt = _a3.t, mlb = _a3.l;
-  var _b3 = hTree(df, 15), ddt = _b3.t, mdb = _b3.l;
-  var _c = lc(dlt), lclt = _c.c, nlc = _c.n;
-  var _d = lc(ddt), lcdt = _d.c, ndc = _d.n;
-  var lcfreq = new u16(19);
+  var _a3 = hTree2(lf, 15), dlt = _a3.t, mlb = _a3.l;
+  var _b3 = hTree2(df, 15), ddt = _b3.t, mdb = _b3.l;
+  var _c = lc2(dlt), lclt = _c.c, nlc = _c.n;
+  var _d = lc2(ddt), lcdt = _d.c, ndc = _d.n;
+  var lcfreq = new u162(19);
   for (var i3 = 0; i3 < lclt.length; ++i3) ++lcfreq[lclt[i3] & 31];
   for (var i3 = 0; i3 < lcdt.length; ++i3) ++lcfreq[lcdt[i3] & 31];
-  var _e = hTree(lcfreq, 7), lct = _e.t, mlcb = _e.l;
+  var _e = hTree2(lcfreq, 7), lct = _e.t, mlcb = _e.l;
   var nlcc = 19;
-  for (; nlcc > 4 && !lct[clim[nlcc - 1]]; --nlcc) ;
+  for (; nlcc > 4 && !lct[clim2[nlcc - 1]]; --nlcc) ;
   var flen = bl + 5 << 3;
-  var ftlen = clen(lf, flt) + clen(df, fdt) + eb;
-  var dtlen = clen(lf, dlt) + clen(df, ddt) + eb + 14 + 3 * nlcc + clen(lcfreq, lct) + 2 * lcfreq[16] + 3 * lcfreq[17] + 7 * lcfreq[18];
-  if (bs >= 0 && flen <= ftlen && flen <= dtlen) return wfblk(out, p, dat.subarray(bs, bs + bl));
+  var ftlen = clen2(lf, flt2) + clen2(df, fdt2) + eb;
+  var dtlen = clen2(lf, dlt) + clen2(df, ddt) + eb + 14 + 3 * nlcc + clen2(lcfreq, lct) + 2 * lcfreq[16] + 3 * lcfreq[17] + 7 * lcfreq[18];
+  if (bs >= 0 && flen <= ftlen && flen <= dtlen) return wfblk2(out, p, dat.subarray(bs, bs + bl));
   var lm, ll, dm, dl;
-  wbits(out, p, 1 + (dtlen < ftlen)), p += 2;
+  wbits2(out, p, 1 + (dtlen < ftlen)), p += 2;
   if (dtlen < ftlen) {
-    lm = hMap(dlt, mlb, 0), ll = dlt, dm = hMap(ddt, mdb, 0), dl = ddt;
-    var llm = hMap(lct, mlcb, 0);
-    wbits(out, p, nlc - 257);
-    wbits(out, p + 5, ndc - 1);
-    wbits(out, p + 10, nlcc - 4);
+    lm = hMap2(dlt, mlb, 0), ll = dlt, dm = hMap2(ddt, mdb, 0), dl = ddt;
+    var llm = hMap2(lct, mlcb, 0);
+    wbits2(out, p, nlc - 257);
+    wbits2(out, p + 5, ndc - 1);
+    wbits2(out, p + 10, nlcc - 4);
     p += 14;
-    for (var i3 = 0; i3 < nlcc; ++i3) wbits(out, p + 3 * i3, lct[clim[i3]]);
+    for (var i3 = 0; i3 < nlcc; ++i3) wbits2(out, p + 3 * i3, lct[clim2[i3]]);
     p += 3 * nlcc;
     var lcts = [lclt, lcdt];
     for (var it = 0; it < 2; ++it) {
       var clct = lcts[it];
       for (var i3 = 0; i3 < clct.length; ++i3) {
         var len = clct[i3] & 31;
-        wbits(out, p, llm[len]), p += lct[len];
-        if (len > 15) wbits(out, p, clct[i3] >> 5 & 127), p += clct[i3] >> 12;
+        wbits2(out, p, llm[len]), p += lct[len];
+        if (len > 15) wbits2(out, p, clct[i3] >> 5 & 127), p += clct[i3] >> 12;
       }
     }
-  } else lm = flm, ll = flt, dm = fdm, dl = fdt;
+  } else lm = flm2, ll = flt2, dm = fdm2, dl = fdt2;
   for (var i3 = 0; i3 < li; ++i3) {
     var sym = syms[i3];
     if (sym > 255) {
       var len = sym >> 18 & 31;
-      wbits16(out, p, lm[len + 257]), p += ll[len + 257];
-      if (len > 7) wbits(out, p, sym >> 23 & 31), p += fleb[len];
+      wbits162(out, p, lm[len + 257]), p += ll[len + 257];
+      if (len > 7) wbits2(out, p, sym >> 23 & 31), p += fleb2[len];
       var dst = sym & 31;
-      wbits16(out, p, dm[dst]), p += dl[dst];
-      if (dst > 3) wbits16(out, p, sym >> 5 & 8191), p += fdeb[dst];
-    } else wbits16(out, p, lm[sym]), p += ll[sym];
+      wbits162(out, p, dm[dst]), p += dl[dst];
+      if (dst > 3) wbits162(out, p, sym >> 5 & 8191), p += fdeb2[dst];
+    } else wbits162(out, p, lm[sym]), p += ll[sym];
   }
-  wbits16(out, p, lm[256]);
+  wbits162(out, p, lm[256]);
   return p + ll[256];
 };
-var deo = /* @__PURE__ */ new i32([
+var deo2 = /* @__PURE__ */ new i322([
   65540,
   131080,
   131088,
@@ -9802,25 +11266,25 @@ var deo = /* @__PURE__ */ new i32([
   2114560,
   2117632
 ]);
-var et = /* @__PURE__ */ new u8(0);
-var dflt = function(dat, lvl, plvl, pre, post, st) {
+var et2 = /* @__PURE__ */ new u82(0);
+var dflt2 = function(dat, lvl, plvl, pre, post, st) {
   var s = st.z || dat.length;
-  var o = new u8(pre + s + 5 * (1 + Math.ceil(s / 7e3)) + post);
+  var o = new u82(pre + s + 5 * (1 + Math.ceil(s / 7e3)) + post);
   var w = o.subarray(pre, o.length - post);
   var lst = st.l;
   var pos = (st.r || 0) & 7;
   if (lvl) {
     if (pos) w[0] = st.r >> 3;
-    var opt = deo[lvl - 1];
+    var opt = deo2[lvl - 1];
     var n = opt >> 13, c = opt & 8191;
     var msk_1 = (1 << plvl) - 1;
-    var prev = st.p || new u16(32768), head = st.h || new u16(msk_1 + 1);
+    var prev = st.p || new u162(32768), head = st.h || new u162(msk_1 + 1);
     var bs1_1 = Math.ceil(plvl / 3), bs2_1 = 2 * bs1_1;
     var hsh = function(i4) {
       return (dat[i4] ^ dat[i4 + 1] << bs1_1 ^ dat[i4 + 2] << bs2_1) & msk_1;
     };
-    var syms = new i32(25e3);
-    var lf = new u16(288), df = new u16(32);
+    var syms = new i322(25e3);
+    var lf = new u162(288), df = new u162(32);
     var lc_1 = 0, eb = 0, i3 = st.i || 0, li = 0, wi = st.w || 0, bs = 0;
     for (; i3 + 2 < s; ++i3) {
       var hv = hsh(i3);
@@ -9830,7 +11294,7 @@ var dflt = function(dat, lvl, plvl, pre, post, st) {
       if (wi <= i3) {
         var rem = s - i3;
         if ((lc_1 > 7e3 || li > 24576) && (rem > 423 || !lst)) {
-          pos = wblk(dat, w, 0, syms, lf, df, eb, li, bs, i3 - bs, pos);
+          pos = wblk2(dat, w, 0, syms, lf, df, eb, li, bs, i3 - bs, pos);
           li = lc_1 = eb = 0, bs = i3;
           for (var j = 0; j < 286; ++j) lf[j] = 0;
           for (var j = 0; j < 30; ++j) df[j] = 0;
@@ -9861,9 +11325,9 @@ var dflt = function(dat, lvl, plvl, pre, post, st) {
           }
         }
         if (d) {
-          syms[li++] = 268435456 | revfl[l] << 18 | revfd[d];
-          var lin = revfl[l] & 31, din = revfd[d] & 31;
-          eb += fleb[lin] + fdeb[din];
+          syms[li++] = 268435456 | revfl2[l] << 18 | revfd2[d];
+          var lin = revfl2[l] & 31, din = revfd2[d] & 31;
+          eb += fleb2[lin] + fdeb2[din];
           ++lf[257 + lin];
           ++df[din];
           wi = i3 + l;
@@ -9878,7 +11342,7 @@ var dflt = function(dat, lvl, plvl, pre, post, st) {
       syms[li++] = dat[i3];
       ++lf[dat[i3]];
     }
-    pos = wblk(dat, w, lst, syms, lf, df, eb, li, bs, i3 - bs, pos);
+    pos = wblk2(dat, w, lst, syms, lf, df, eb, li, bs, i3 - bs, pos);
     if (!lst) {
       st.r = pos & 7 | w[pos / 8 | 0] << 3;
       pos -= 7;
@@ -9891,13 +11355,13 @@ var dflt = function(dat, lvl, plvl, pre, post, st) {
         w[pos / 8 | 0] = lst;
         e = s;
       }
-      pos = wfblk(w, pos + 1, dat.subarray(i3, e));
+      pos = wfblk2(w, pos + 1, dat.subarray(i3, e));
     }
     st.i = s;
   }
-  return slc(o, 0, pre + shft(pos) + post);
+  return slc2(o, 0, pre + shft2(pos) + post);
 };
-var crct = /* @__PURE__ */ (function() {
+var crct2 = /* @__PURE__ */ (function() {
   var t = /* @__PURE__ */ new Int32Array(256);
   for (var i3 = 0; i3 < 256; ++i3) {
     var c = i3, k = 9;
@@ -9906,12 +11370,12 @@ var crct = /* @__PURE__ */ (function() {
   }
   return t;
 })();
-var crc = function() {
+var crc2 = function() {
   var c = -1;
   return {
     p: function(d) {
       var cr = c;
-      for (var i3 = 0; i3 < d.length; ++i3) cr = crct[cr & 255 ^ d[i3]] ^ cr >>> 8;
+      for (var i3 = 0; i3 < d.length; ++i3) cr = crct2[cr & 255 ^ d[i3]] ^ cr >>> 8;
       c = cr;
     },
     d: function() {
@@ -9919,68 +11383,68 @@ var crc = function() {
     }
   };
 };
-var dopt = function(dat, opt, pre, post, st) {
+var dopt2 = function(dat, opt, pre, post, st) {
   if (!st) {
     st = { l: 1 };
     if (opt.dictionary) {
       var dict = opt.dictionary.subarray(-32768);
-      var newDat = new u8(dict.length + dat.length);
+      var newDat = new u82(dict.length + dat.length);
       newDat.set(dict);
       newDat.set(dat, dict.length);
       dat = newDat;
       st.w = dict.length;
     }
   }
-  return dflt(dat, opt.level == null ? 6 : opt.level, opt.mem == null ? st.l ? Math.ceil(Math.max(8, Math.min(13, Math.log(dat.length))) * 1.5) : 20 : 12 + opt.mem, pre, post, st);
+  return dflt2(dat, opt.level == null ? 6 : opt.level, opt.mem == null ? st.l ? Math.ceil(Math.max(8, Math.min(13, Math.log(dat.length))) * 1.5) : 20 : 12 + opt.mem, pre, post, st);
 };
-var mrg = function(a, b) {
+var mrg2 = function(a, b) {
   var o = {};
   for (var k in a) o[k] = a[k];
   for (var k in b) o[k] = b[k];
   return o;
 };
-var b2 = function(d, b) {
+var b22 = function(d, b) {
   return d[b] | d[b + 1] << 8;
 };
-var b4 = function(d, b) {
+var b42 = function(d, b) {
   return (d[b] | d[b + 1] << 8 | d[b + 2] << 16 | d[b + 3] << 24) >>> 0;
 };
-var b8 = function(d, b) {
-  return b4(d, b) + b4(d, b + 4) * 4294967296;
+var b82 = function(d, b) {
+  return b42(d, b) + b42(d, b + 4) * 4294967296;
 };
-var wbytes = function(d, b, v) {
+var wbytes2 = function(d, b, v) {
   for (; v; ++b) d[b] = v, v >>>= 8;
 };
-function deflateSync(data, opts) {
-  return dopt(data, opts || {}, 0, 0);
+function deflateSync2(data, opts) {
+  return dopt2(data, opts || {}, 0, 0);
 }
-function inflateSync(data, opts) {
-  return inflt(data, { i: 2 }, opts && opts.out, opts && opts.dictionary);
+function inflateSync2(data, opts) {
+  return inflt2(data, { i: 2 }, opts && opts.out, opts && opts.dictionary);
 }
-var fltn = function(d, p, t, o) {
+var fltn2 = function(d, p, t, o) {
   for (var k in d) {
     var val = d[k], n = p + k, op = o;
-    if (Array.isArray(val)) op = mrg(o, val[1]), val = val[0];
+    if (Array.isArray(val)) op = mrg2(o, val[1]), val = val[0];
     if (ArrayBuffer.isView(val)) t[n] = [val, op];
     else {
-      t[n += "/"] = [new u8(0), op];
-      fltn(val, n, t, o);
+      t[n += "/"] = [new u82(0), op];
+      fltn2(val, n, t, o);
     }
   }
 };
-var te = typeof TextEncoder != "undefined" && /* @__PURE__ */ new TextEncoder();
-var td = typeof TextDecoder != "undefined" && /* @__PURE__ */ new TextDecoder();
+var te2 = typeof TextEncoder != "undefined" && /* @__PURE__ */ new TextEncoder();
+var td2 = typeof TextDecoder != "undefined" && /* @__PURE__ */ new TextDecoder();
 try {
-  td.decode(et, { stream: true });
+  td2.decode(et2, { stream: true });
 } catch (e) {
 }
-var dutf8 = function(d) {
+var dutf82 = function(d) {
   for (var r = "", i3 = 0; ; ) {
     var c = d[i3++];
     var eb = (c > 127) + (c > 223) + (c > 239);
     if (i3 + eb > d.length) return {
       s: r,
-      r: slc(d, i3 - 1)
+      r: slc2(d, i3 - 1)
     };
     if (!eb) r += String.fromCharCode(c);
     else if (eb == 3) c = ((c & 15) << 18 | (d[i3++] & 63) << 12 | (d[i3++] & 63) << 6 | d[i3++] & 63) - 65536, r += String.fromCharCode(55296 | c >> 10, 56320 | c & 1023);
@@ -9988,22 +11452,22 @@ var dutf8 = function(d) {
     else r += String.fromCharCode((c & 15) << 12 | (d[i3++] & 63) << 6 | d[i3++] & 63);
   }
 };
-function strToU8(str2, latin1) {
+function strToU82(str2, latin1) {
   if (latin1) {
-    var ar_1 = new u8(str2.length);
+    var ar_1 = new u82(str2.length);
     for (var i3 = 0; i3 < str2.length; ++i3) ar_1[i3] = str2.charCodeAt(i3);
     return ar_1;
   }
-  if (te) return te.encode(str2);
+  if (te2) return te2.encode(str2);
   var l = str2.length;
-  var ar = new u8(str2.length + (str2.length >> 1));
+  var ar = new u82(str2.length + (str2.length >> 1));
   var ai = 0;
   var w = function(v) {
     ar[ai++] = v;
   };
   for (var i3 = 0; i3 < l; ++i3) {
     if (ai + 5 > ar.length) {
-      var n = new u8(ai + 8 + (l - i3 << 1));
+      var n = new u82(ai + 8 + (l - i3 << 1));
       n.set(ar);
       ar = n;
     }
@@ -10013,46 +11477,46 @@ function strToU8(str2, latin1) {
     else if (c > 55295 && c < 57344) c = 65536 + (c & 1047552) | str2.charCodeAt(++i3) & 1023, w(240 | c >> 18), w(128 | c >> 12 & 63), w(128 | c >> 6 & 63), w(128 | c & 63);
     else w(224 | c >> 12), w(128 | c >> 6 & 63), w(128 | c & 63);
   }
-  return slc(ar, 0, ai);
+  return slc2(ar, 0, ai);
 }
-function strFromU8(dat, latin1) {
+function strFromU82(dat, latin1) {
   if (latin1) {
     var r = "";
     for (var i3 = 0; i3 < dat.length; i3 += 16384) r += String.fromCharCode.apply(null, dat.subarray(i3, i3 + 16384));
     return r;
-  } else if (td) return td.decode(dat);
+  } else if (td2) return td2.decode(dat);
   else {
-    var _a3 = dutf8(dat), s = _a3.s, r = _a3.r;
-    if (r.length) err(8);
+    var _a3 = dutf82(dat), s = _a3.s, r = _a3.r;
+    if (r.length) err2(8);
     return s;
   }
 }
-var slzh = function(d, b) {
-  return b + 30 + b2(d, b + 26) + b2(d, b + 28);
+var slzh2 = function(d, b) {
+  return b + 30 + b22(d, b + 26) + b22(d, b + 28);
 };
-var zh = function(d, b, z) {
-  var fnl = b2(d, b + 28), efl = b2(d, b + 30), fn = strFromU8(d.subarray(b + 46, b + 46 + fnl), !(b2(d, b + 8) & 2048)), es = b + 46 + fnl;
-  var _a3 = z64hs(d, es, efl, z, b4(d, b + 20), b4(d, b + 24), b4(d, b + 42)), sc = _a3[0], su = _a3[1], off = _a3[2];
+var zh2 = function(d, b, z) {
+  var fnl = b22(d, b + 28), efl = b22(d, b + 30), fn = strFromU82(d.subarray(b + 46, b + 46 + fnl), !(b22(d, b + 8) & 2048)), es = b + 46 + fnl;
+  var _a3 = z64hs2(d, es, efl, z, b42(d, b + 20), b42(d, b + 24), b42(d, b + 42)), sc = _a3[0], su = _a3[1], off = _a3[2];
   return [
-    b2(d, b + 10),
+    b22(d, b + 10),
     sc,
     su,
     fn,
-    es + efl + b2(d, b + 32),
+    es + efl + b22(d, b + 32),
     off
   ];
 };
-var z64hs = function(d, b, l, z, sc, su, off) {
+var z64hs2 = function(d, b, l, z, sc, su, off) {
   var nsc = sc == 4294967295, nsu = su == 4294967295, noff = off == 4294967295, e = b + l;
   var nf = nsc + nsu + noff;
   if (z && nf) {
-    for (; b + 4 < e; b += 4 + b2(d, b + 2)) if (b2(d, b) == 1) return [
-      nsc ? b8(d, b + 4 + 8 * nsu) : sc,
-      nsu ? b8(d, b + 4) : su,
-      noff ? b8(d, b + 4 + 8 * (nsu + nsc)) : off,
+    for (; b + 4 < e; b += 4 + b22(d, b + 2)) if (b22(d, b) == 1) return [
+      nsc ? b82(d, b + 4 + 8 * nsu) : sc,
+      nsu ? b82(d, b + 4) : su,
+      noff ? b82(d, b + 4 + 8 * (nsu + nsc)) : off,
       1
     ];
-    if (z < 2) err(13);
+    if (z < 2) err2(13);
   }
   return [
     sc,
@@ -10061,74 +11525,74 @@ var z64hs = function(d, b, l, z, sc, su, off) {
     0
   ];
 };
-var exfl = function(ex) {
+var exfl2 = function(ex) {
   var le = 0;
   if (ex) for (var k in ex) {
     var l = ex[k].length;
-    if (l > 65535) err(9);
+    if (l > 65535) err2(9);
     le += l + 4;
   }
   return le;
 };
-var wzh = function(d, b, f, fn, u2, c, ce, co) {
+var wzh2 = function(d, b, f, fn, u2, c, ce, co) {
   var fl3 = fn.length, ex = f.extra, col = co && co.length;
-  var exl = exfl(ex);
-  wbytes(d, b, ce != null ? 33639248 : 67324752), b += 4;
+  var exl = exfl2(ex);
+  wbytes2(d, b, ce != null ? 33639248 : 67324752), b += 4;
   if (ce != null) d[b++] = 20, d[b++] = f.os;
   d[b] = 20, b += 2;
   d[b++] = f.flag << 1 | (c < 0 && 8), d[b++] = u2 && 8;
   d[b++] = f.compression & 255, d[b++] = f.compression >> 8;
   var dt = new Date(f.mtime == null ? Date.now() : f.mtime), y = dt.getFullYear() - 1980;
-  if (y < 0 || y > 119) err(10);
-  wbytes(d, b, y << 25 | dt.getMonth() + 1 << 21 | dt.getDate() << 16 | dt.getHours() << 11 | dt.getMinutes() << 5 | dt.getSeconds() >> 1), b += 4;
+  if (y < 0 || y > 119) err2(10);
+  wbytes2(d, b, y << 25 | dt.getMonth() + 1 << 21 | dt.getDate() << 16 | dt.getHours() << 11 | dt.getMinutes() << 5 | dt.getSeconds() >> 1), b += 4;
   if (c != -1) {
-    wbytes(d, b, f.crc);
-    wbytes(d, b + 4, c < 0 ? -c - 2 : c);
-    wbytes(d, b + 8, f.size);
+    wbytes2(d, b, f.crc);
+    wbytes2(d, b + 4, c < 0 ? -c - 2 : c);
+    wbytes2(d, b + 8, f.size);
   }
-  wbytes(d, b + 12, fl3);
-  wbytes(d, b + 14, exl), b += 16;
+  wbytes2(d, b + 12, fl3);
+  wbytes2(d, b + 14, exl), b += 16;
   if (ce != null) {
-    wbytes(d, b, col);
-    wbytes(d, b + 6, f.attrs);
-    wbytes(d, b + 10, ce), b += 14;
+    wbytes2(d, b, col);
+    wbytes2(d, b + 6, f.attrs);
+    wbytes2(d, b + 10, ce), b += 14;
   }
   d.set(fn, b);
   b += fl3;
   if (exl) for (var k in ex) {
     var exf = ex[k], l = exf.length;
-    wbytes(d, b, +k);
-    wbytes(d, b + 2, l);
+    wbytes2(d, b, +k);
+    wbytes2(d, b + 2, l);
     d.set(exf, b + 4), b += 4 + l;
   }
   if (col) d.set(co, b), b += col;
   return b;
 };
-var wzf = function(o, b, c, d, e) {
-  wbytes(o, b, 101010256);
-  wbytes(o, b + 8, c);
-  wbytes(o, b + 10, c);
-  wbytes(o, b + 12, d);
-  wbytes(o, b + 16, e);
+var wzf2 = function(o, b, c, d, e) {
+  wbytes2(o, b, 101010256);
+  wbytes2(o, b + 8, c);
+  wbytes2(o, b + 10, c);
+  wbytes2(o, b + 12, d);
+  wbytes2(o, b + 16, e);
 };
-function zipSync(data, opts) {
+function zipSync2(data, opts) {
   if (!opts) opts = {};
   var r = {};
   var files = [];
-  fltn(data, "", r, opts);
+  fltn2(data, "", r, opts);
   var o = 0;
   var tot = 0;
   for (var fn in r) {
     var _a3 = r[fn], file = _a3[0], p = _a3[1];
     var compression = p.level == 0 ? 0 : 8;
-    var f = strToU8(fn), s = f.length;
-    var com = p.comment, m = com && strToU8(com), ms = m && m.length;
-    var exl = exfl(p.extra);
-    if (s > 65535) err(11);
-    var d = compression ? deflateSync(file, p) : file, l = d.length;
-    var c = crc();
+    var f = strToU82(fn), s = f.length;
+    var com = p.comment, m = com && strToU82(com), ms = m && m.length;
+    var exl = exfl2(p.extra);
+    if (s > 65535) err2(11);
+    var d = compression ? deflateSync2(file, p) : file, l = d.length;
+    var c = crc2();
     c.p(file);
-    files.push(mrg(p, {
+    files.push(mrg2(p, {
       size: file.length,
       crc: c.d(),
       c: d,
@@ -10141,36 +11605,36 @@ function zipSync(data, opts) {
     o += 30 + s + exl + l;
     tot += 76 + 2 * (s + exl) + (ms || 0) + l;
   }
-  var out = new u8(tot + 22), oe = o, cdl = tot - o;
+  var out = new u82(tot + 22), oe = o, cdl = tot - o;
   for (var i3 = 0; i3 < files.length; ++i3) {
     var f = files[i3];
-    wzh(out, f.o, f, f.f, f.u, f.c.length);
-    var badd = 30 + f.f.length + exfl(f.extra);
+    wzh2(out, f.o, f, f.f, f.u, f.c.length);
+    var badd = 30 + f.f.length + exfl2(f.extra);
     out.set(f.c, f.o + badd);
-    wzh(out, o, f, f.f, f.u, f.c.length, f.o, f.m), o += 16 + badd + (f.m ? f.m.length : 0);
+    wzh2(out, o, f, f.f, f.u, f.c.length, f.o, f.m), o += 16 + badd + (f.m ? f.m.length : 0);
   }
-  wzf(out, o, files.length, cdl, oe);
+  wzf2(out, o, files.length, cdl, oe);
   return out;
 }
-function unzipSync(data, opts) {
+function unzipSync2(data, opts) {
   var files = {};
   var e = data.length - 22;
-  for (; b4(data, e) != 101010256; --e) if (!e || data.length - e > 65558) err(13);
-  var c = b2(data, e + 8);
+  for (; b42(data, e) != 101010256; --e) if (!e || data.length - e > 65558) err2(13);
+  var c = b22(data, e + 8);
   if (!c) return {};
-  var o = b4(data, e + 16);
-  var z = b4(data, e - 20) == 117853008;
+  var o = b42(data, e + 16);
+  var z = b42(data, e - 20) == 117853008;
   if (z) {
-    var ze = b4(data, e - 12);
-    z = b4(data, ze) == 101075792;
+    var ze = b42(data, e - 12);
+    z = b42(data, ze) == 101075792;
     if (z) {
-      c = b4(data, ze + 32);
-      o = b4(data, ze + 48);
+      c = b42(data, ze + 32);
+      o = b42(data, ze + 48);
     }
   }
   var fltr = opts && opts.filter;
   for (var i3 = 0; i3 < c; ++i3) {
-    var _a3 = zh(data, o, z), c_2 = _a3[0], sc = _a3[1], su = _a3[2], fn = _a3[3], no = _a3[4], b = slzh(data, _a3[5]);
+    var _a3 = zh2(data, o, z), c_2 = _a3[0], sc = _a3[1], su = _a3[2], fn = _a3[3], no = _a3[4], b = slzh2(data, _a3[5]);
     o = no;
     if (!fltr || fltr({
       name: fn,
@@ -10178,21 +11642,21 @@ function unzipSync(data, opts) {
       originalSize: su,
       compression: c_2
     })) {
-      if (!c_2) files[fn] = slc(data, b, b + sc);
-      else if (c_2 == 8) files[fn] = inflateSync(data.subarray(b, b + sc), { out: new u8(su) });
-      else err(14, "unknown compression type " + c_2);
+      if (!c_2) files[fn] = slc2(data, b, b + sc);
+      else if (c_2 == 8) files[fn] = inflateSync2(data.subarray(b, b + sc), { out: new u82(su) });
+      else err2(14, "unknown compression type " + c_2);
     }
   }
   return files;
 }
 var bytesOf$2 = (data) => typeof data === "string" ? encodeUtf8(data) : ArrayBuffer.isView(data) ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : new Uint8Array(data);
-var zipFiles = (files) => zipSync(Object.fromEntries([...files].map(([path, data]) => [path, bytesOf$2(data)])));
+var zipFiles = (files) => zipSync2(Object.fromEntries([...files].map(([path, data]) => [path, bytesOf$2(data)])));
 var MAX_DEFLATE_RATIO = 1032;
 var wrongSize = (path) => /* @__PURE__ */ new Error(`Corrupted zip: ${path} isn't the size the zip file gives it`);
 var unzipFiles = (data, include = () => true) => {
   const sizes = /* @__PURE__ */ new Map();
   let compressed = 0;
-  const files = unzipSync(data, { filter: ({ name, size, originalSize }) => {
+  const files = unzipSync2(data, { filter: ({ name, size, originalSize }) => {
     if (name.endsWith("/") || !include(name)) return false;
     compressed += size;
     if (compressed > data.length || originalSize > size * MAX_DEFLATE_RATIO) throw wrongSize(name);
@@ -14947,8 +16411,7 @@ function buildCharacteristicDocument(ctx) {
   const verb = female ? "\u043F\u0440\u043E\u0445\u043E\u0434\u0438\u043B\u0430" : "\u043F\u0440\u043E\u0445\u043E\u0434\u0438\u043B";
   const doneVerb = female ? "\u0432\u044B\u043F\u043E\u043B\u043D\u0438\u043B\u0430" : "\u0432\u044B\u043F\u043E\u043B\u043D\u0438\u043B";
   const notDoneVerb = female ? "\u043D\u0435 \u0432\u044B\u043F\u043E\u043B\u043D\u0438\u043B\u0430" : "\u043D\u0435 \u0432\u044B\u043F\u043E\u043B\u043D\u0438\u043B";
-  const autoAttend = countWorkdays(flow.periodFrom, flow.periodTo);
-  const attend = ch.attendDays != null && Number.isFinite(Number(ch.attendDays)) ? Number(ch.attendDays) : autoAttend;
+  const attend = attendanceInfo(flow, student).value;
   const incentiveRuns = [tr("\u043F\u043E\u043E\u0449\u0440\u0435\u043D\u0438\u044F, \u0432\u044B\u0441\u043A\u0430\u0437\u044B\u0432\u0430\u043D\u0438\u044F: ", { size: 24 })];
   if (ch.incentives.trim()) {
     incentiveRuns.push(tr("\u0418\u041C\u0415\u0415\u0422 \u0417\u0410\u2026", { size: 24, underline: true }));
@@ -15138,1104 +16601,6 @@ async function generateDocx(kind, ctx) {
   return packDocument(doc);
 }
 
-// node_modules/fflate/esm/index.mjs
-import { createRequire } from "module";
-var require2 = createRequire("/");
-var _a2;
-var Worker;
-var isMarkedAsUntransferable;
-try {
-  _a2 = require2("worker_threads"), Worker = _a2.Worker, isMarkedAsUntransferable = _a2.isMarkedAsUntransferable;
-} catch (e) {
-}
-var u82 = Uint8Array;
-var u162 = Uint16Array;
-var i322 = Int32Array;
-var fleb2 = new u82([
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  1,
-  1,
-  1,
-  1,
-  2,
-  2,
-  2,
-  2,
-  3,
-  3,
-  3,
-  3,
-  4,
-  4,
-  4,
-  4,
-  5,
-  5,
-  5,
-  5,
-  0,
-  /* unused */
-  0,
-  0,
-  /* impossible */
-  0
-]);
-var fdeb2 = new u82([
-  0,
-  0,
-  0,
-  0,
-  1,
-  1,
-  2,
-  2,
-  3,
-  3,
-  4,
-  4,
-  5,
-  5,
-  6,
-  6,
-  7,
-  7,
-  8,
-  8,
-  9,
-  9,
-  10,
-  10,
-  11,
-  11,
-  12,
-  12,
-  13,
-  13,
-  /* unused */
-  0,
-  0
-]);
-var clim2 = new u82([16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]);
-var freb2 = function(eb, start) {
-  var b = new u162(31);
-  for (var i3 = 0; i3 < 31; ++i3) {
-    b[i3] = start += 1 << eb[i3 - 1];
-  }
-  var r = new i322(b[30]);
-  for (var i3 = 1; i3 < 30; ++i3) {
-    for (var j = b[i3]; j < b[i3 + 1]; ++j) {
-      r[j] = j - b[i3] << 5 | i3;
-    }
-  }
-  return { b, r };
-};
-var _a2 = freb2(fleb2, 2);
-var fl2 = _a2.b;
-var revfl2 = _a2.r;
-fl2[28] = 258, revfl2[258] = 28;
-var _b2 = freb2(fdeb2, 0);
-var fd2 = _b2.b;
-var revfd2 = _b2.r;
-var rev2 = new u162(32768);
-for (i2 = 0; i2 < 32768; ++i2) {
-  x2 = (i2 & 43690) >> 1 | (i2 & 21845) << 1;
-  x2 = (x2 & 52428) >> 2 | (x2 & 13107) << 2;
-  x2 = (x2 & 61680) >> 4 | (x2 & 3855) << 4;
-  rev2[i2] = ((x2 & 65280) >> 8 | (x2 & 255) << 8) >> 1;
-}
-var x2;
-var i2;
-var hMap2 = (function(cd, mb, r) {
-  var s = cd.length;
-  var i3 = 0;
-  var l = new u162(mb);
-  for (; i3 < s; ++i3) {
-    if (cd[i3])
-      ++l[cd[i3] - 1];
-  }
-  var le = new u162(mb);
-  for (i3 = 1; i3 < mb; ++i3) {
-    le[i3] = le[i3 - 1] + l[i3 - 1] << 1;
-  }
-  var co;
-  if (r) {
-    co = new u162(1 << mb);
-    var rvb = 15 - mb;
-    for (i3 = 0; i3 < s; ++i3) {
-      if (cd[i3]) {
-        var sv = i3 << 4 | cd[i3];
-        var r_1 = mb - cd[i3];
-        var v = le[cd[i3] - 1]++ << r_1;
-        for (var m = v | (1 << r_1) - 1; v <= m; ++v) {
-          co[rev2[v] >> rvb] = sv;
-        }
-      }
-    }
-  } else {
-    co = new u162(s);
-    for (i3 = 0; i3 < s; ++i3) {
-      if (cd[i3]) {
-        co[i3] = rev2[le[cd[i3] - 1]++] >> 15 - cd[i3];
-      }
-    }
-  }
-  return co;
-});
-var flt2 = new u82(288);
-for (i2 = 0; i2 < 144; ++i2)
-  flt2[i2] = 8;
-var i2;
-for (i2 = 144; i2 < 256; ++i2)
-  flt2[i2] = 9;
-var i2;
-for (i2 = 256; i2 < 280; ++i2)
-  flt2[i2] = 7;
-var i2;
-for (i2 = 280; i2 < 288; ++i2)
-  flt2[i2] = 8;
-var i2;
-var fdt2 = new u82(32);
-for (i2 = 0; i2 < 32; ++i2)
-  fdt2[i2] = 5;
-var i2;
-var flm2 = /* @__PURE__ */ hMap2(flt2, 9, 0);
-var fdm2 = /* @__PURE__ */ hMap2(fdt2, 5, 0);
-var shft2 = function(p) {
-  return (p + 7) / 8 | 0;
-};
-var slc2 = function(v, s, e) {
-  if (s == null || s < 0)
-    s = 0;
-  if (e == null || e > v.length)
-    e = v.length;
-  return new u82(v.subarray(s, e));
-};
-var ec2 = [
-  "unexpected EOF",
-  "invalid block type",
-  "invalid length/literal",
-  "invalid distance",
-  "stream finished",
-  "no stream handler",
-  ,
-  // determined by compression function
-  "no callback",
-  "invalid UTF-8 data",
-  "invalid extra field",
-  "date not in range 1980-2099",
-  "filename too long",
-  "stream finishing",
-  "invalid zip data",
-  // determined by unknown compression method
-  "comment too long"
-];
-var err2 = function(ind, msg, nt) {
-  var e = new Error(msg || ec2[ind]);
-  e.code = ind;
-  if (Error.captureStackTrace)
-    Error.captureStackTrace(e, err2);
-  if (!nt)
-    throw e;
-  return e;
-};
-var wbits2 = function(d, p, v) {
-  v <<= p & 7;
-  var o = p / 8 | 0;
-  d[o] |= v;
-  d[o + 1] |= v >> 8;
-};
-var wbits162 = function(d, p, v) {
-  v <<= p & 7;
-  var o = p / 8 | 0;
-  d[o] |= v;
-  d[o + 1] |= v >> 8;
-  d[o + 2] |= v >> 16;
-};
-var hTree2 = function(d, mb) {
-  var t = [];
-  for (var i3 = 0; i3 < d.length; ++i3) {
-    if (d[i3])
-      t.push({ s: i3, f: d[i3] });
-  }
-  var s = t.length;
-  var t2 = t.slice();
-  if (s <= 1) {
-    var c = s && t[0].s;
-    var v = new u82(c + 1);
-    v[c] = 1;
-    return { t: v, l: 1 };
-  }
-  t.sort(function(a, b) {
-    return a.f - b.f;
-  });
-  t.push({ s: -1, f: 25001 });
-  var l = t[0], r = t[1], i0 = 0, i1 = 1, i22 = 2;
-  t[0] = { s: -1, f: l.f + r.f, l, r };
-  while (i1 != s - 1) {
-    l = t[t[i0].f < t[i22].f ? i0++ : i22++];
-    r = t[i0 != i1 && t[i0].f < t[i22].f ? i0++ : i22++];
-    t[i1++] = { s: -1, f: l.f + r.f, l, r };
-  }
-  var maxSym = t2[0].s;
-  for (var i3 = 1; i3 < s; ++i3) {
-    if (t2[i3].s > maxSym)
-      maxSym = t2[i3].s;
-  }
-  var tr2 = new u162(maxSym + 1);
-  var mbt = ln2(t[i1 - 1], tr2, 0);
-  if (mbt > mb) {
-    var i3 = 0, dt = 0;
-    var lft = mbt - mb, cst = 1 << lft;
-    t2.sort(function(a, b) {
-      return tr2[b.s] - tr2[a.s] || a.f - b.f;
-    });
-    for (; i3 < s; ++i3) {
-      var i2_1 = t2[i3].s;
-      if (tr2[i2_1] > mb) {
-        dt += cst - (1 << mbt - tr2[i2_1]);
-        tr2[i2_1] = mb;
-      } else
-        break;
-    }
-    dt >>= lft;
-    while (dt > 0) {
-      var i2_2 = t2[i3].s;
-      if (tr2[i2_2] < mb)
-        dt -= 1 << mb - tr2[i2_2]++ - 1;
-      else
-        ++i3;
-    }
-    for (; i3 >= 0 && dt; --i3) {
-      var i2_3 = t2[i3].s;
-      if (tr2[i2_3] == mb) {
-        --tr2[i2_3];
-        ++dt;
-      }
-    }
-    mbt = mb;
-  }
-  return { t: new u82(tr2), l: mbt };
-};
-var ln2 = function(n, l, d) {
-  return n.s == -1 ? Math.max(ln2(n.l, l, d + 1), ln2(n.r, l, d + 1)) : l[n.s] = d;
-};
-var lc2 = function(c) {
-  var s = c.length;
-  while (s && !c[--s])
-    ;
-  var cl = new u162(++s);
-  var cli = 0, cln = c[0], cls = 1;
-  var w = function(v) {
-    cl[cli++] = v;
-  };
-  for (var i3 = 1; i3 <= s; ++i3) {
-    if (c[i3] == cln && i3 != s)
-      ++cls;
-    else {
-      if (!cln && cls > 2) {
-        for (; cls > 138; cls -= 138)
-          w(32754);
-        if (cls > 2) {
-          w(cls > 10 ? cls - 11 << 5 | 28690 : cls - 3 << 5 | 12305);
-          cls = 0;
-        }
-      } else if (cls > 3) {
-        w(cln), --cls;
-        for (; cls > 6; cls -= 6)
-          w(8304);
-        if (cls > 2)
-          w(cls - 3 << 5 | 8208), cls = 0;
-      }
-      while (cls--)
-        w(cln);
-      cls = 1;
-      cln = c[i3];
-    }
-  }
-  return { c: cl.subarray(0, cli), n: s };
-};
-var clen2 = function(cf, cl) {
-  var l = 0;
-  for (var i3 = 0; i3 < cl.length; ++i3)
-    l += cf[i3] * cl[i3];
-  return l;
-};
-var wfblk2 = function(out, pos, dat) {
-  var s = dat.length;
-  var o = shft2(pos + 2);
-  out[o] = s;
-  out[o + 1] = s >> 8;
-  out[o + 2] = out[o] ^ 255;
-  out[o + 3] = out[o + 1] ^ 255;
-  for (var i3 = 0; i3 < s; ++i3)
-    out[o + i3 + 4] = dat[i3];
-  return (o + 4 + s) * 8;
-};
-var wblk2 = function(dat, out, final, syms, lf, df, eb, li, bs, bl, p) {
-  wbits2(out, p++, final);
-  ++lf[256];
-  var _a3 = hTree2(lf, 15), dlt = _a3.t, mlb = _a3.l;
-  var _b3 = hTree2(df, 15), ddt = _b3.t, mdb = _b3.l;
-  var _c = lc2(dlt), lclt = _c.c, nlc = _c.n;
-  var _d = lc2(ddt), lcdt = _d.c, ndc = _d.n;
-  var lcfreq = new u162(19);
-  for (var i3 = 0; i3 < lclt.length; ++i3)
-    ++lcfreq[lclt[i3] & 31];
-  for (var i3 = 0; i3 < lcdt.length; ++i3)
-    ++lcfreq[lcdt[i3] & 31];
-  var _e = hTree2(lcfreq, 7), lct = _e.t, mlcb = _e.l;
-  var nlcc = 19;
-  for (; nlcc > 4 && !lct[clim2[nlcc - 1]]; --nlcc)
-    ;
-  var flen = bl + 5 << 3;
-  var ftlen = clen2(lf, flt2) + clen2(df, fdt2) + eb;
-  var dtlen = clen2(lf, dlt) + clen2(df, ddt) + eb + 14 + 3 * nlcc + clen2(lcfreq, lct) + 2 * lcfreq[16] + 3 * lcfreq[17] + 7 * lcfreq[18];
-  if (bs >= 0 && flen <= ftlen && flen <= dtlen)
-    return wfblk2(out, p, dat.subarray(bs, bs + bl));
-  var lm, ll, dm, dl;
-  wbits2(out, p, 1 + (dtlen < ftlen)), p += 2;
-  if (dtlen < ftlen) {
-    lm = hMap2(dlt, mlb, 0), ll = dlt, dm = hMap2(ddt, mdb, 0), dl = ddt;
-    var llm = hMap2(lct, mlcb, 0);
-    wbits2(out, p, nlc - 257);
-    wbits2(out, p + 5, ndc - 1);
-    wbits2(out, p + 10, nlcc - 4);
-    p += 14;
-    for (var i3 = 0; i3 < nlcc; ++i3)
-      wbits2(out, p + 3 * i3, lct[clim2[i3]]);
-    p += 3 * nlcc;
-    var lcts = [lclt, lcdt];
-    for (var it = 0; it < 2; ++it) {
-      var clct = lcts[it];
-      for (var i3 = 0; i3 < clct.length; ++i3) {
-        var len = clct[i3] & 31;
-        wbits2(out, p, llm[len]), p += lct[len];
-        if (len > 15)
-          wbits2(out, p, clct[i3] >> 5 & 127), p += clct[i3] >> 12;
-      }
-    }
-  } else {
-    lm = flm2, ll = flt2, dm = fdm2, dl = fdt2;
-  }
-  for (var i3 = 0; i3 < li; ++i3) {
-    var sym = syms[i3];
-    if (sym > 255) {
-      var len = sym >> 18 & 31;
-      wbits162(out, p, lm[len + 257]), p += ll[len + 257];
-      if (len > 7)
-        wbits2(out, p, sym >> 23 & 31), p += fleb2[len];
-      var dst = sym & 31;
-      wbits162(out, p, dm[dst]), p += dl[dst];
-      if (dst > 3)
-        wbits162(out, p, sym >> 5 & 8191), p += fdeb2[dst];
-    } else {
-      wbits162(out, p, lm[sym]), p += ll[sym];
-    }
-  }
-  wbits162(out, p, lm[256]);
-  return p + ll[256];
-};
-var deo2 = /* @__PURE__ */ new i322([65540, 131080, 131088, 131104, 262176, 1048704, 1048832, 2114560, 2117632]);
-var et2 = /* @__PURE__ */ new u82(0);
-var dflt2 = function(dat, lvl, plvl, pre, post, st) {
-  var s = st.z == null ? dat.length : st.z;
-  var o = new u82(pre + s + 5 * (1 + Math.ceil(s / 7e3)) + post);
-  var w = o.subarray(pre, o.length - post);
-  var lst = st.l;
-  var pos = (st.r || 0) & 7, wi = st.w || 0;
-  if (lvl) {
-    if (pos)
-      w[0] = st.r >> 3;
-    var opt = deo2[lvl - 1];
-    var n = opt >> 13, c = opt & 8191;
-    var msk_1 = (1 << plvl) - 1;
-    var prev = st.p || new u162(32768), head = st.h || new u162(msk_1 + 1);
-    var bs1_1 = Math.ceil(plvl / 3), bs2_1 = 2 * bs1_1;
-    var hsh = function(i4) {
-      return (dat[i4] ^ dat[i4 + 1] << bs1_1 ^ dat[i4 + 2] << bs2_1) & msk_1;
-    };
-    var syms = new i322(25e3);
-    var lf = new u162(288), df = new u162(32);
-    var lc_1 = 0, eb = 0, i3 = st.i || 0, li = 0, bs = wi;
-    for (; i3 + 2 < s; ++i3) {
-      var hv = hsh(i3);
-      var imod = i3 & 32767, pimod = head[hv];
-      prev[imod] = pimod;
-      head[hv] = imod;
-      if (wi <= i3) {
-        var rem = s - i3;
-        if ((lc_1 > 7e3 || li > 24576) && (rem > 423 || !lst)) {
-          pos = wblk2(dat, w, 0, syms, lf, df, eb, li, bs, i3 - bs, pos);
-          li = lc_1 = eb = 0, bs = i3;
-          for (var j = 0; j < 286; ++j)
-            lf[j] = 0;
-          for (var j = 0; j < 30; ++j)
-            df[j] = 0;
-        }
-        var l = 2, d = 0, ch_1 = c, dif = imod - pimod & 32767;
-        if (rem > 2 && hv == hsh(i3 - dif)) {
-          var maxn = Math.min(n, rem) - 1;
-          var maxd = Math.min(32767, i3);
-          var ml = Math.min(258, rem);
-          while (dif <= maxd && --ch_1 && imod != pimod) {
-            if (dat[i3 + l] == dat[i3 + l - dif]) {
-              var nl = 0;
-              for (; nl < ml && dat[i3 + nl] == dat[i3 + nl - dif]; ++nl)
-                ;
-              if (nl > l) {
-                l = nl, d = dif;
-                if (nl > maxn)
-                  break;
-                var mmd = Math.min(dif, nl - 2);
-                var md = 0;
-                for (var j = 0; j < mmd; ++j) {
-                  var ti = i3 - dif + j & 32767;
-                  var pti = prev[ti];
-                  var cd = ti - pti & 32767;
-                  if (cd > md)
-                    md = cd, pimod = ti;
-                }
-              }
-            }
-            imod = pimod, pimod = prev[imod];
-            dif += imod - pimod & 32767;
-          }
-        }
-        if (d) {
-          syms[li++] = 268435456 | revfl2[l] << 18 | revfd2[d];
-          var lin = revfl2[l] & 31, din = revfd2[d] & 31;
-          eb += fleb2[lin] + fdeb2[din];
-          ++lf[257 + lin];
-          ++df[din];
-          wi = i3 + l;
-          ++lc_1;
-        } else {
-          syms[li++] = dat[i3];
-          ++lf[dat[i3]];
-        }
-      }
-    }
-    for (i3 = Math.max(i3, wi); i3 < s; ++i3) {
-      syms[li++] = dat[i3];
-      ++lf[dat[i3]];
-    }
-    pos = wblk2(dat, w, lst, syms, lf, df, eb, li, bs, i3 - bs, pos);
-    if (!lst) {
-      st.r = pos & 7 | w[pos / 8 | 0] << 3;
-      pos -= 7;
-      st.h = head, st.p = prev, st.i = i3;
-    }
-  } else {
-    var z = Math.max(s, wi + lst);
-    for (var i3 = wi; i3 < z; i3 += 65535) {
-      var e = i3 + 65535;
-      if (e >= s) {
-        w[pos / 8 | 0] = lst;
-        e = s;
-      }
-      pos = wfblk2(w, pos + 1, dat.subarray(i3, e));
-    }
-    st.i = s;
-  }
-  return slc2(o, 0, pre + shft2(pos) + post);
-};
-var crct2 = /* @__PURE__ */ (function() {
-  var t = new Int32Array(256);
-  for (var i3 = 0; i3 < 256; ++i3) {
-    var c = i3, k = 9;
-    while (--k)
-      c = (c & 1 && -306674912) ^ c >>> 1;
-    t[i3] = c;
-  }
-  return t;
-})();
-var crc2 = function() {
-  var c = -1;
-  return {
-    p: function(d) {
-      var cr = c;
-      for (var i3 = 0; i3 < d.length; ++i3)
-        cr = crct2[cr & 255 ^ d[i3]] ^ cr >>> 8;
-      c = cr;
-    },
-    d: function() {
-      return ~c;
-    }
-  };
-};
-var dopt2 = function(dat, opt, pre, post, st) {
-  if (!st) {
-    st = { l: 1 };
-    if (opt.dictionary) {
-      var dict = opt.dictionary.subarray(-32768);
-      var newDat = new u82(dict.length + dat.length);
-      newDat.set(dict);
-      newDat.set(dat, dict.length);
-      dat = newDat;
-      st.w = dict.length;
-    }
-  }
-  return dflt2(dat, opt.level == null ? 6 : opt.level, opt.mem == null ? st.l ? Math.ceil(Math.max(8, Math.min(13, Math.log(dat.length))) * 1.5) : 20 : 12 + opt.mem, pre, post, st);
-};
-var mrg2 = function(a, b) {
-  var o = {};
-  for (var k in a)
-    o[k] = a[k];
-  for (var k in b)
-    o[k] = b[k];
-  return o;
-};
-var wbytes2 = function(d, b, v) {
-  for (; v; ++b)
-    d[b] = v, v >>>= 8;
-};
-var wbytes8 = function(d, b, v) {
-  for (; v; ++b)
-    v -= d[b] = v % 256, v /= 256;
-};
-function deflateSync2(data, opts) {
-  return dopt2(data, opts || {}, 0, 0);
-}
-var fltn2 = function(d, p, t, o) {
-  for (var k in d) {
-    var val = d[k], n = p + k, op = o;
-    if (Array.isArray(val))
-      op = mrg2(o, val[1]), val = val[0];
-    if (ArrayBuffer.isView(val))
-      t[n] = [val, op];
-    else {
-      t[n += "/"] = [new u82(0), op];
-      fltn2(val, n, t, o);
-    }
-  }
-};
-var te2 = typeof TextEncoder != "undefined" && /* @__PURE__ */ new TextEncoder();
-var td2 = typeof TextDecoder != "undefined" && /* @__PURE__ */ new TextDecoder();
-var tds = 0;
-try {
-  td2.decode(et2, { stream: true });
-  tds = 1;
-} catch (e) {
-}
-function strToU82(str2, latin1) {
-  if (latin1) {
-    var ar_1 = new u82(str2.length);
-    for (var i3 = 0; i3 < str2.length; ++i3)
-      ar_1[i3] = str2.charCodeAt(i3);
-    return ar_1;
-  }
-  if (te2)
-    return te2.encode(str2);
-  var l = str2.length;
-  var ar = new u82(str2.length + (str2.length >> 1));
-  var ai = 0;
-  var w = function(v) {
-    ar[ai++] = v;
-  };
-  for (var i3 = 0; i3 < l; ++i3) {
-    if (ai + 5 > ar.length) {
-      var n = new u82(ai + 8 + (l - i3 << 1));
-      n.set(ar);
-      ar = n;
-    }
-    var c = str2.charCodeAt(i3);
-    if (c < 128 || latin1)
-      w(c);
-    else if (c < 2048)
-      w(192 | c >> 6), w(128 | c & 63);
-    else if (c > 55295 && c < 57344)
-      c = 65536 + ((c & 1023) << 10) | str2.charCodeAt(++i3) & 1023, w(240 | c >> 18), w(128 | c >> 12 & 63), w(128 | c >> 6 & 63), w(128 | c & 63);
-    else
-      w(224 | c >> 12), w(128 | c >> 6 & 63), w(128 | c & 63);
-  }
-  return slc2(ar, 0, ai);
-}
-var exfl2 = function(ex) {
-  var le = 0;
-  if (ex) {
-    for (var k in ex) {
-      var l = ex[k].length;
-      le += l + 4;
-    }
-  }
-  if (le > 65535)
-    err2(9);
-  return le;
-};
-var z64es = function(su, sc, lh) {
-  return Math.max(su, sc, lh) > 4294967295 ? lh < 0 ? 20 : 28 : 0;
-};
-var wzh2 = function(d, b, f, fn, u2, c, ce, co) {
-  var fl3 = fn.length, col = co && co.length;
-  var ex = f.extra, su = f.size;
-  if (ex && ex[1])
-    err2(9);
-  wbytes2(d, b, ce >= 0 ? 33639248 : 67324752), b += 4;
-  if (ce >= 0)
-    d[b++] = 20, d[b++] = f.os;
-  d[b] = 20, b += 2;
-  d[b++] = f.flag << 1 | (c < 0 && 8), d[b++] = u2 && 8;
-  d[b++] = f.compression, d[b++] = f.compression >> 8;
-  var dt = new Date(f.mtime == null ? Date.now() : f.mtime), y = dt.getFullYear() - 1980;
-  if (y < 0 || y > 119)
-    err2(10);
-  wbytes2(d, b, y << 25 | dt.getMonth() + 1 << 21 | dt.getDate() << 16 | dt.getHours() << 11 | dt.getMinutes() << 5 | dt.getSeconds() >> 1), b += 4;
-  if (c >= 0) {
-    var z64s = z64es(su, c, ce);
-    if (z64s) {
-      var z64e = new u82(z64s - 4);
-      ex = mrg2(ex || {}, { 1: z64e });
-      wbytes8(z64e, 0, su);
-      wbytes8(z64e, 8, c);
-      if (ce >= 0) {
-        wbytes8(z64e, 16, ce);
-        ce = 4294967295;
-      }
-      su = c = 4294967295;
-    }
-    wbytes2(d, b, f.crc);
-    wbytes2(d, b + 4, c);
-    wbytes2(d, b + 8, su);
-  }
-  wbytes2(d, b + 12, fl3);
-  wbytes2(d, b + 14, exfl2(ex)), b += 16;
-  if (ce >= 0) {
-    wbytes2(d, b, col);
-    wbytes2(d, b + 6, f.attrs);
-    wbytes2(d, b + 10, ce), b += 14;
-  }
-  d.set(fn, b);
-  b += fl3;
-  for (var k in ex) {
-    var exf = ex[k], l = exf.length;
-    wbytes2(d, b, +k);
-    wbytes2(d, b + 2, l);
-    d.set(exf, b + 4), b += 4 + l;
-  }
-  if (col)
-    d.set(co, b), b += col;
-  return b;
-};
-var zfl = function(c, e) {
-  return c > 65535 || e > 4294967295 ? 98 : 22;
-};
-var wzf2 = function(o, b, p, c, d, e) {
-  if (c > 65535 || e > 4294967295) {
-    wbytes2(o, b, 101075792);
-    o[b + 4] = 44;
-    o[b + 12] = o[b + 14] = 45;
-    wbytes8(o, b + 24, c);
-    wbytes8(o, b + 32, c);
-    wbytes8(o, b + 40, d);
-    wbytes8(o, b + 48, e);
-    wbytes2(o, b + 56, 117853008);
-    wbytes8(o, b + 64, b + p);
-    o[b + 72] = 1;
-    c = 65535, d = e = 4294967295, b += 76;
-  }
-  wbytes2(o, b, 101010256);
-  wbytes2(o, b + 8, c);
-  wbytes2(o, b + 10, c);
-  wbytes2(o, b + 12, d);
-  wbytes2(o, b + 16, e);
-};
-function zipSync2(data, opts) {
-  if (!opts)
-    opts = {};
-  var r = /* @__PURE__ */ Object.create(null);
-  var files = [];
-  fltn2(data, "", r, opts);
-  var o = 0;
-  var tot = 0;
-  for (var fn in r) {
-    var _a3 = r[fn], file = _a3[0], p = _a3[1];
-    var compression = p.level == 0 ? 0 : 8;
-    var f = strToU82(fn), s = f.length;
-    var com = p.comment, m = com && strToU82(com), ms = m ? m.length : 0;
-    var exl = exfl2(p.extra);
-    if (s > 65535)
-      err2(11);
-    if (ms > 65535)
-      err2(15);
-    var d = compression ? deflateSync2(file, p) : file, l = d.length;
-    var c = crc2();
-    c.p(file);
-    files.push(mrg2(p, {
-      size: file.length,
-      crc: c.d(),
-      c: d,
-      f,
-      m,
-      u: s != fn.length || m && com.length != ms,
-      o,
-      compression
-    }));
-    var linc = 30 + s + exl + z64es(file.length, l, -1) + l;
-    tot += linc + 46 + s + exl + z64es(file.length, l, o) + ms;
-    o += linc;
-  }
-  var out = new u82(tot + zfl(files.length, o)), oe = o, cdl = tot - o;
-  for (var i3 = 0; i3 < files.length; ++i3) {
-    var f = files[i3];
-    out.set(f.c, wzh2(out, f.o, f, f.f, f.u, f.c.length, -1));
-    o = wzh2(out, o, f, f.f, f.u, f.c.length, f.o, f.m);
-  }
-  wzf2(out, o, 0, files.length, cdl, oe);
-  return out;
-}
-
-// src/core/xlsx/writer.ts
-var STYLE = {
-  default: 0,
-  title: 1,
-  caption: 2,
-  meta: 3,
-  header: 4,
-  day: 5,
-  fio: 6,
-  total: 7,
-  note: 8,
-  sign: 9,
-  center: 10,
-  org: 11
-};
-var STYLES_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-<fonts count="6">
-<font><sz val="10"/><name val="Times New Roman"/><family val="1"/></font>
-<font><b/><sz val="12"/><name val="Times New Roman"/><family val="1"/></font>
-<font><sz val="8"/><name val="Times New Roman"/><family val="1"/></font>
-<font><b/><sz val="9"/><name val="Times New Roman"/><family val="1"/></font>
-<font><sz val="8"/><name val="Times New Roman"/><family val="1"/></font>
-<font><b/><sz val="10"/><name val="Times New Roman"/><family val="1"/></font>
-</fonts>
-<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>
-<borders count="2">
-<border><left/><right/><top/><bottom/><diagonal/></border>
-<border><left style="thin"><color auto="1"/></left><right style="thin"><color auto="1"/></right><top style="thin"><color auto="1"/></top><bottom style="thin"><color auto="1"/></bottom><diagonal/></border>
-</borders>
-<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-<cellXfs count="12">
-<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>
-<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
-<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
-<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>
-<xf numFmtId="0" fontId="3" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
-<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
-<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
-<xf numFmtId="0" fontId="5" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
-<xf numFmtId="0" fontId="4" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="left" vertical="top" wrapText="1"/></xf>
-<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>
-<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
-<xf numFmtId="0" fontId="5" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
-</cellXfs>
-<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
-<dxfs count="0"/>
-<tableStyles count="0" defaultTableStyle="TableStyleMedium2" defaultPivotStyle="PivotStyleLight16"/>
-</styleSheet>`;
-function esc(s) {
-  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
-}
-function colName(n) {
-  let s = "";
-  let x3 = n;
-  while (x3 > 0) {
-    const m = (x3 - 1) % 26;
-    s = String.fromCharCode(65 + m) + s;
-    x3 = Math.floor((x3 - 1) / 26);
-  }
-  return s;
-}
-function sanitizeSheetName(name, used) {
-  let base = (name || "\u041B\u0438\u0441\u0442").replace(/[\[\]:*?/\\]/g, " ").replace(/\s+/g, " ").trim();
-  if (!base) base = "\u041B\u0438\u0441\u0442";
-  if (base.length > 31) base = base.slice(0, 31).trim();
-  let candidate = base;
-  let i3 = 2;
-  while (used.has(candidate.toLowerCase())) {
-    const suffix = ` (${i3})`;
-    candidate = base.slice(0, 31 - suffix.length).trim() + suffix;
-    i3++;
-  }
-  used.add(candidate.toLowerCase());
-  return candidate;
-}
-function sheetXml(sheet) {
-  const cols = (sheet.cols || []).map((c) => `<col min="${c.min}" max="${c.max}" width="${c.width}" customWidth="1"/>`).join("");
-  const rows = [];
-  sheet.rows.forEach((row2, idx) => {
-    if (!row2) return;
-    const r = idx + 1;
-    const cells = Object.entries(row2.cells || {}).map(([cIdx, cell]) => ({ c: Number(cIdx), cell })).filter((x3) => x3.c >= 1).sort((a, b) => a.c - b.c);
-    if (!cells.length) return;
-    const htAttr = row2.ht ? ` ht="${row2.ht}" customHeight="1"` : "";
-    const cellsXml = cells.map(({ c, cell }) => {
-      const ref = `${colName(c)}${r}`;
-      const s = cell.style != null ? ` s="${cell.style}"` : "";
-      if (cell.num != null && Number.isFinite(cell.num)) {
-        return `<c r="${ref}"${s}><v>${cell.num}</v></c>`;
-      }
-      if (cell.text != null && cell.text !== "") {
-        return `<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${esc(cell.text)}</t></is></c>`;
-      }
-      return `<c r="${ref}"${s}/>`;
-    }).join("");
-    rows.push(`<row r="${r}"${htAttr}>${cellsXml}</row>`);
-  });
-  const merges = sheet.merges?.length ? `<mergeCells count="${sheet.merges.length}">${sheet.merges.map((m) => `<mergeCell ref="${m}"/>`).join("")}</mergeCells>` : "";
-  const orientation = sheet.landscape === false ? "portrait" : "landscape";
-  const pane = sheet.freeze ? `<pane ySplit="${sheet.freeze}" topLeftCell="A${sheet.freeze + 1}" activePane="bottomLeft" state="frozen"/>` : "";
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>
-<dimension ref="${sheet.printArea || "A1:A1"}"/>
-<sheetViews><sheetView workbookViewId="0" showGridLines="0">${pane}</sheetView></sheetViews>
-<sheetFormatPr defaultRowHeight="15"/>
-<cols>${cols}</cols>
-<sheetData>${rows.join("")}</sheetData>
-${merges}
-<printOptions horizontalCentered="1"/>
-<pageMargins left="0.35" right="0.2" top="0.35" bottom="0.35" header="0.2" footer="0.2"/>
-<pageSetup paperSize="9" orientation="${orientation}" fitToWidth="1" fitToHeight="1"/>
-</worksheet>`;
-}
-function buildXlsx(sheetsIn) {
-  if (!sheetsIn.length) throw new Error("\u041D\u0435\u0442 \u043B\u0438\u0441\u0442\u043E\u0432 \u0434\u043B\u044F \u043A\u043D\u0438\u0433\u0438 XLSX");
-  const used = /* @__PURE__ */ new Set();
-  const sheets = sheetsIn.map((s) => ({ ...s, name: sanitizeSheetName(s.name, used) }));
-  const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
-<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
-<Default Extension="xml" ContentType="application/xml"/>
-<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
-<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
-${sheets.map((_, i3) => `<Override PartName="/xl/worksheets/sheet${i3 + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}
-</Types>`;
-  const rootRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
-</Relationships>`;
-  const workbook = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-<bookViews><workbookView/></bookViews>
-<sheets>${sheets.map((s, i3) => `<sheet name="${esc(s.name)}" sheetId="${i3 + 1}" r:id="rId${i3 + 1}"/>`).join("")}</sheets>
-<calcPr calcId="191029"/>
-</workbook>`;
-  const wbRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-${sheets.map((_, i3) => `<Relationship Id="rId${i3 + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i3 + 1}.xml"/>`).join("")}
-<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
-</Relationships>`;
-  const files = {
-    "[Content_Types].xml": strToU82(contentTypes),
-    "_rels/.rels": strToU82(rootRels),
-    "xl/workbook.xml": strToU82(workbook),
-    "xl/_rels/workbook.xml.rels": strToU82(wbRels),
-    "xl/styles.xml": strToU82(STYLES_XML)
-  };
-  sheets.forEach((s, i3) => {
-    files[`xl/worksheets/sheet${i3 + 1}.xml`] = strToU82(sheetXml(s));
-  });
-  return zipSync2(files, { level: 6 });
-}
-
-// src/core/xlsx/tabyel.ts
-var TAYBEL_DAY_COUNT = 31;
-var TAYBEL_FIRST_DAY_COL = 3;
-var TAYBEL_TOTAL_COL = TAYBEL_FIRST_DAY_COL + TAYBEL_DAY_COUNT;
-var LAST_COL = colName(TAYBEL_TOTAL_COL);
-var TABYEL_MARK_LABELS = [
-  { mark: "X", label: "\u041E\u0442\u0440\u0430\u0431\u043E\u0442\u0430\u043D\u043E \u2014 X" },
-  { mark: "V", label: "\u041E\u0442\u0440\u0430\u0431\u043E\u0442\u0430\u043D\u043E \u2014 V" },
-  { mark: "+", label: "\u041E\u0442\u0440\u0430\u0431\u043E\u0442\u0430\u043D\u043E \u2014 +" },
-  { mark: "-", label: "\u041D\u0435 \u043E\u0442\u0440\u0430\u0431\u043E\u0442\u0430\u043D\u043E \u0431\u0435\u0437 \u0443\u0432\u0430\u0436\u0438\u0442\u0435\u043B\u044C\u043D\u043E\u0439 \u043F\u0440\u0438\u0447\u0438\u043D\u044B \u2014 -" },
-  { mark: "\u041D", label: "\u041D\u0435 \u043E\u0442\u0440\u0430\u0431\u043E\u0442\u0430\u043D\u043E \u0431\u0435\u0437 \u0443\u0432\u0430\u0436\u0438\u0442\u0435\u043B\u044C\u043D\u043E\u0439 \u043F\u0440\u0438\u0447\u0438\u043D\u044B \u2014 \u041D" },
-  { mark: "\u0411\u041B", label: "\u0411\u043E\u043B\u044C\u043D\u0438\u0447\u043D\u044B\u0439 \u043B\u0438\u0441\u0442 \u2014 \u0411\u041B" },
-  { mark: "\u042D", label: "\u042D\u043B\u0435\u043A\u0442\u0440\u043E\u043D\u043D\u043E\u0435 \u043E\u0431\u0443\u0447\u0435\u043D\u0438\u0435 \u2014 \u042D" }
-];
-var WORKED_MARKS = /* @__PURE__ */ new Set(["X", "V", "+"]);
-function isWorkedMark(mark) {
-  return WORKED_MARKS.has(String(mark || "").trim().toUpperCase());
-}
-function normOrg(name) {
-  return (name || "").trim().toLowerCase().replace(/\s+/g, " ");
-}
-function groupByOrg(students) {
-  const map = /* @__PURE__ */ new Map();
-  for (const st of students) {
-    const name = (st.organization.name || "").trim();
-    const key = normOrg(name) || "__empty__";
-    if (!map.has(key)) {
-      map.set(key, {
-        orgName: name || "\u041E\u0440\u0433\u0430\u043D\u0438\u0437\u0430\u0446\u0438\u044F \u043D\u0435 \u0443\u043A\u0430\u0437\u0430\u043D\u0430",
-        orgKey: key,
-        supervisor: (st.organization.supervisor || "").trim(),
-        students: []
-      });
-    }
-    const g = map.get(key);
-    if (!g.supervisor && st.organization.supervisor) g.supervisor = st.organization.supervisor.trim();
-    g.students.push(st);
-  }
-  return [...map.values()].sort((a, b) => a.orgName.localeCompare(b.orgName, "ru"));
-}
-function tabyelMarkFor(st, flow, iso) {
-  const marks = st.tabyelMarks || {};
-  if (Object.prototype.hasOwnProperty.call(marks, iso)) return { mark: marks[iso] || "", manual: true };
-  const inPeriod = compareIso(iso, flow.periodFrom || "0000-01-01") >= 0 && compareIso(iso, flow.periodTo || "9999-12-31") <= 0;
-  return { mark: inPeriod && isWorkday(iso) ? "X" : "", manual: false };
-}
-function tabyelStudentRow(st, flow, year, month) {
-  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
-  const marks = [];
-  let worked = 0;
-  for (let d = 1; d <= TAYBEL_DAY_COUNT; d++) {
-    const iso = isoDate(year, month, d);
-    const inMonth = d <= daysInMonth;
-    const inPeriod = inMonth && compareIso(iso, flow.periodFrom || "0000-01-01") >= 0 && compareIso(iso, flow.periodTo || "9999-12-31") <= 0;
-    const workday = inMonth && isWorkday(iso);
-    const m = inMonth ? tabyelMarkFor(st, flow, iso) : { mark: "", manual: false };
-    if (isWorkedMark(m.mark)) worked++;
-    marks.push({ iso, mark: m.mark, manual: m.manual, inPeriod, workday });
-  }
-  return { studentId: st.id, fio: st.fio, marks, worked, total: worked };
-}
-function tabyelRowTotal(row2, singleMonth, attendDays) {
-  const hasManual = row2.marks.some((m) => m.manual);
-  const n = attendDays == null ? null : Number(attendDays);
-  if (!hasManual && singleMonth && n != null && Number.isFinite(n)) return n;
-  return row2.worked;
-}
-function buildTabyelModel(flow, students) {
-  const months = monthsBetween(flow.periodFrom, flow.periodTo);
-  const singleMonth = months.length === 1;
-  const groups = groupByOrg(students);
-  const sheets = [];
-  for (const m of months) {
-    for (const g of groups) {
-      const sorted = [...g.students].sort((a, b) => a.fio.localeCompare(b.fio, "ru"));
-      const rows = sorted.map((st) => {
-        const row2 = tabyelStudentRow(st, flow, m.year, m.month);
-        row2.total = tabyelRowTotal(row2, singleMonth, st.characteristic.attendDays);
-        return row2;
-      });
-      const manual = /* @__PURE__ */ new Set();
-      for (const r of rows) for (const c of r.marks) if (c.manual && c.mark) manual.add(c.mark);
-      const shortOrg = g.orgName.replace(/«|»|"/g, "").trim().slice(0, 18).trim() || "\u041E\u0440\u0433\u0430\u043D\u0438\u0437\u0430\u0446\u0438\u044F";
-      sheets.push({
-        sheetName: `${shortOrg} ${monthTitle(m.year, m.month).replace(" \u0433.", "")}`,
-        orgName: g.orgName,
-        orgSupervisor: g.supervisor,
-        year: m.year,
-        month: m.month,
-        daysInMonth: new Date(Date.UTC(m.year, m.month, 0)).getUTCDate(),
-        students: rows,
-        manualMarks: [...manual]
-      });
-    }
-  }
-  return { flow, sheets };
-}
-function makeTabyelSheet(flow, s) {
-  const { orgName, orgSupervisor, year, month } = s;
-  const rows = [];
-  const push = (r2, ht, cells) => {
-    rows[r2 - 1] = { ht, cells };
-  };
-  const merged = (text, style, r2, ht) => push(r2, ht, { 1: { text, style } });
-  merged(`\u0422\u0430\u0431\u0435\u043B\u044C \u043F\u0440\u043E\u0445\u043E\u0436\u0434\u0435\u043D\u0438\u044F \u043F\u0440\u043E\u0438\u0437\u0432\u043E\u0434\u0441\u0442\u0432\u0435\u043D\u043D\u043E\u0439 \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438 \u043E\u0431\u0443\u0447\u0430\u044E\u0449\u0438\u043C\u0438\u0441\u044F`.replace("\u043F\u0440\u043E\u0438\u0437\u0432\u043E\u0434\u0441\u0442\u0432\u0435\u043D\u043D\u043E\u0439", flow.kind === "\u0443\u0447\u0435\u0431\u043D\u0430\u044F" ? "\u0443\u0447\u0435\u0431\u043D\u043E\u0439" : "\u043F\u0440\u043E\u0438\u0437\u0432\u043E\u0434\u0441\u0442\u0432\u0435\u043D\u043D\u043E\u0439"), STYLE.title, 1, 30);
-  merged(orgName, STYLE.org, 2, 24);
-  merged("(\u041D\u0430\u0438\u043C\u0435\u043D\u043E\u0432\u0430\u043D\u0438\u0435 \u043F\u0440\u0435\u0434\u043F\u0440\u0438\u044F\u0442\u0438\u044F/\u043E\u0440\u0433\u0430\u043D\u0438\u0437\u0430\u0446\u0438\u0438)", STYLE.caption, 3);
-  merged(`\u2116 \u0433\u0440\u0443\u043F\u043F\u044B ${flow.group || "__________"}`, STYLE.meta, 4);
-  merged(`\u0428\u0438\u0444\u0440 \u0438 \u043D\u0430\u0438\u043C\u0435\u043D\u043E\u0432\u0430\u043D\u0438\u0435 \u0441\u043F\u0435\u0446\u0438\u0430\u043B\u044C\u043D\u043E\u0441\u0442\u0438/\u043F\u0440\u043E\u0444\u0435\u0441\u0441\u0438\u0438 ${flow.specialtyCode} ${flow.specialtyName}`, STYLE.meta, 5);
-  merged(monthTitle(year, month), STYLE.center, 6);
-  merged("(\u043C\u0435\u0441\u044F\u0446)", STYLE.caption, 7);
-  push(8, 6, {});
-  const headerCells = {
-    1: { text: "\u2116 \u043F/\u043F", style: STYLE.header },
-    2: { text: "\u0424\u0430\u043C\u0438\u043B\u0438\u044F \u0418\u043C\u044F \u041E\u0442\u0447\u0435\u0441\u0442\u0432\u043E", style: STYLE.header }
-  };
-  for (let d = 1; d <= TAYBEL_DAY_COUNT; d++) {
-    headerCells[TAYBEL_FIRST_DAY_COL + d - 1] = { text: String(d), style: STYLE.header };
-  }
-  headerCells[TAYBEL_TOTAL_COL] = { text: "\u0418\u0442\u043E\u0433\u043E \u0434\u043D\u0435\u0439", style: STYLE.header };
-  push(9, 34, headerCells);
-  let r = 10;
-  s.students.forEach((row2, i3) => {
-    const cells = {
-      1: { num: i3 + 1, style: STYLE.day },
-      2: { text: row2.fio || "\u0411\u0435\u0437 \u0424\u0418\u041E", style: STYLE.fio }
-    };
-    for (let d = 1; d <= TAYBEL_DAY_COUNT; d++) {
-      const col = TAYBEL_FIRST_DAY_COL + d - 1;
-      cells[col] = { text: row2.marks[d - 1]?.mark || "", style: STYLE.day };
-    }
-    cells[TAYBEL_TOTAL_COL] = { num: row2.total, style: STYLE.total };
-    push(r, 22, cells);
-    r++;
-  });
-  r += 1;
-  merged("", STYLE.default, r, 6);
-  r++;
-  merged(
-    "\u041E\u0442\u0440\u0430\u0431\u043E\u0442\u0430\u043D\u043D\u044B\u0435 \u0434\u043D\u0438 \u043F\u0440\u0430\u043A\u0442\u0438\u0447\u0435\u0441\u043A\u043E\u0439 \u043F\u043E\u0434\u0433\u043E\u0442\u043E\u0432\u043A\u0438 \u043E\u0442\u043C\u0435\u0447\u0430\u044E\u0442\u0441\u044F \u0441\u0438\u043C\u0432\u043E\u043B\u043E\u043C (X, V, + \u0438 \u043F\u0440.), \u043D\u0435\u043E\u0442\u0440\u0430\u0431\u043E\u0442\u0430\u043D\u043D\u044B\u0435 \u0434\u043D\u0438 \u0431\u0435\u0437 \u0443\u0432\u0430\u0436\u0438\u0442\u0435\u043B\u044C\u043D\u043E\u0439 \u043F\u0440\u0438\u0447\u0438\u043D\u044B \u2014 \u0441\u0438\u043C\u0432\u043E\u043B\u043E\u043C (-, \u041D), \u0431\u043E\u043B\u044C\u043D\u0438\u0447\u043D\u044B\u0439 \u043B\u0438\u0441\u0442 \u2014 (\u0411\u041B), \u0434\u043D\u0438 \u0441 \u043F\u0440\u0438\u043C\u0435\u043D\u0435\u043D\u0438\u0435\u043C \u044D\u043B\u0435\u043A\u0442\u0440\u043E\u043D\u043D\u043E\u0433\u043E \u043E\u0431\u0443\u0447\u0435\u043D\u0438\u044F (\u042D).",
-    STYLE.note,
-    r,
-    34
-  );
-  r += 2;
-  merged(`\u0420\u0443\u043A\u043E\u0432\u043E\u0434\u0438\u0442\u0435\u043B\u044C \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438 \u043E\u0442 \u0413\u0411\u041F\u041E\u0423 \u041A\u0410\u0418\u0422 \u2116 20 ______________/ ${flow.collegeSupervisor || "________________"}/`, STYLE.sign, r, 20);
-  r++;
-  merged(`\u0420\u0443\u043A\u043E\u0432\u043E\u0434\u0438\u0442\u0435\u043B\u044C \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438 \u043E\u0442 \u041E\u0440\u0433\u0430\u043D\u0438\u0437\u0430\u0446\u0438\u0438 ______________/ ${orgSupervisor || "________________"}/`, STYLE.sign, r, 20);
-  r++;
-  merged("\u041C.\u041F.", STYLE.sign, r, 18);
-  const lastRow = r;
-  const merges = [];
-  for (let i3 = 1; i3 <= 7; i3++) merges.push(`A${i3}:${LAST_COL}${i3}`);
-  merges.push(`A${r - 4}:${LAST_COL}${r - 4}`);
-  merges.push(`A${r - 2}:${LAST_COL}${r - 2}`);
-  merges.push(`A${r - 1}:${LAST_COL}${r - 1}`);
-  const cols = [
-    { min: 1, max: 1, width: 4.5 },
-    { min: 2, max: 2, width: 30 },
-    { min: 3, max: TAYBEL_TOTAL_COL - 1, width: 2.9 },
-    { min: TAYBEL_TOTAL_COL, max: TAYBEL_TOTAL_COL, width: 9 }
-  ];
-  return {
-    name: s.sheetName,
-    landscape: true,
-    cols,
-    rows,
-    merges,
-    printArea: `A1:${LAST_COL}${lastRow}`
-  };
-}
-function buildTabyelWorkbook(flow, students) {
-  const from = parseIso(flow.periodFrom);
-  const to = parseIso(flow.periodTo);
-  if (!from || !to || compareIso(flow.periodFrom, flow.periodTo) > 0) {
-    throw new Error("\u0414\u043B\u044F \u0442\u0430\u0431\u0435\u043B\u044F \u0443\u043A\u0430\u0436\u0438\u0442\u0435 \u043F\u0435\u0440\u0438\u043E\u0434 \u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438: \u0434\u0430\u0442\u0443 \u043D\u0430\u0447\u0430\u043B\u0430 \u0438 \u0434\u0430\u0442\u0443 \u043E\u043A\u043E\u043D\u0447\u0430\u043D\u0438\u044F");
-  }
-  if (!students.length) throw new Error("\u0412 \u043F\u0430\u043A\u0435\u0442\u0435 \u043D\u0435\u0442 \u0441\u0442\u0443\u0434\u0435\u043D\u0442\u043E\u0432 \u0434\u043B\u044F \u0442\u0430\u0431\u0435\u043B\u044F");
-  const model = buildTabyelModel(flow, students);
-  const sheets = model.sheets.map((s) => makeTabyelSheet(flow, s));
-  const infos = model.sheets.map((s) => ({
-    sheetName: s.sheetName,
-    orgName: s.orgName,
-    year: s.year,
-    month: s.month,
-    studentsCount: s.students.length
-  }));
-  return { data: buildXlsx(sheets), sheets: infos };
-}
-
 // src/core/package.ts
 var STUDENT_DOC_FILES = [
   { kind: "assignment", file: "01_\u0418\u043D\u0434\u0438\u0432\u0438\u0434\u0443\u0430\u043B\u044C\u043D\u043E\u0435_\u0437\u0430\u0434\u0430\u043D\u0438\u0435.docx", title: DOC_TITLES.assignment },
@@ -16256,7 +16621,7 @@ async function generateStudentDocs(flow, student, role) {
 function zipFiles2(files) {
   const tree = {};
   for (const f of files) tree[f.path] = f.data;
-  return zipSync2(tree, { level: 6 });
+  return zipSync(tree, { level: 6 });
 }
 function flowErrors(flow) {
   return validateFlow(flow).filter((i3) => i3.level === "error").map((i3) => i3.message);
@@ -16323,7 +16688,153 @@ function buildTabyelFile(state) {
   return { fileName: `\u0422\u0430\u0431\u0435\u043B\u044C_\u043F\u0440\u0430\u043A\u0442\u0438\u043A\u0438_${group}.xlsx`, data: res.data, sheets: res.sheets };
 }
 function projectJson(state) {
-  return strToU82(JSON.stringify({ ...state, savedAt: Date.now() }, null, 2));
+  return strToU8(JSON.stringify({ ...state, savedAt: Date.now() }, null, 2));
+}
+
+// src/core/grades.ts
+function studentAverage(flow, st) {
+  const set = getCompetenceSet(flow.specialtyCode, flow.pmCode);
+  const nums = [];
+  for (const c of set.pk) {
+    const v = st.pkGrades?.[c.code];
+    if (typeof v === "number" && Number.isFinite(v)) nums.push(v);
+  }
+  for (const c of set.ok) {
+    const v = st.okGrades?.[c.code];
+    if (typeof v === "number" && Number.isFinite(v)) nums.push(v);
+  }
+  return nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : null;
+}
+function gradeFromAverage(avg) {
+  if (avg >= 4.5) return { word: "\u043E\u0442\u043B\u0438\u0447\u043D\u043E", short: "5 (\u043E\u0442\u043B.)" };
+  if (avg >= 3.5) return { word: "\u0445\u043E\u0440\u043E\u0448\u043E", short: "4 (\u0445\u043E\u0440.)" };
+  if (avg >= 2.5) return { word: "\u0443\u0434\u043E\u0432\u043B\u0435\u0442\u0432\u043E\u0440\u0438\u0442\u0435\u043B\u044C\u043D\u043E", short: "3 (\u0443\u0434\u043E\u0432\u043B.)" };
+  return { word: "\u043D\u0435\u0443\u0434\u043E\u0432\u043B\u0435\u0442\u0432\u043E\u0440\u0438\u0442\u0435\u043B\u044C\u043D\u043E", short: "2 (\u043D\u0435\u0443\u0434.)" };
+}
+function gradeHint(flow, st) {
+  const avg = studentAverage(flow, st);
+  if (avg == null) return null;
+  const g = gradeFromAverage(avg);
+  return { avg, avgText: (Math.round(avg * 100) / 100).toFixed(2).replace(".", ",").replace(/,00$/, ""), ...g };
+}
+
+// src/core/similar.ts
+function normFio(s) {
+  return (s || "").toLowerCase().replace(/ё/g, "\u0435").replace(/[^a-zа-я\s-]/g, " ").replace(/\s+/g, " ").trim();
+}
+function levenshtein(a, b) {
+  if (a === b) return 0;
+  if (!a.length) return b.length;
+  if (!b.length) return a.length;
+  let prev = Array.from({ length: b.length + 1 }, (_, i3) => i3);
+  for (let i3 = 1; i3 <= a.length; i3++) {
+    const cur = [i3];
+    for (let j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i3 - 1] === b[j - 1] ? 0 : 1));
+    }
+    prev = cur;
+  }
+  return prev[b.length];
+}
+function findSimilarFios(candidate, existing, maxDist = 2) {
+  const n = normFio(candidate);
+  if (!n) return [];
+  const out = [];
+  for (const raw of existing) {
+    const m = normFio(raw);
+    if (!m || m === n) continue;
+    const dist = levenshtein(n, m);
+    const limit = Math.max(n.length, m.length) >= 12 ? maxDist : maxDist - 1;
+    if (dist <= limit && Math.abs(n.length - m.length) <= maxDist) {
+      if (!out.includes(raw)) out.push(raw);
+      if (out.length >= 3) break;
+    }
+  }
+  return out;
+}
+function parseCsvText(text, delim = ";") {
+  const rows = [];
+  let row2 = [];
+  let cur = "";
+  let q = false;
+  for (let i3 = 0; i3 < text.length; i3++) {
+    const ch = text[i3];
+    if (q) {
+      if (ch === '"' && text[i3 + 1] === '"') {
+        cur += '"';
+        i3++;
+      } else if (ch === '"') q = false;
+      else cur += ch;
+    } else if (ch === '"') q = true;
+    else if (ch === delim) {
+      row2.push(cur);
+      cur = "";
+    } else if (ch === "\n" || ch === "\r") {
+      if (ch === "\r" && text[i3 + 1] === "\n") i3++;
+      row2.push(cur);
+      cur = "";
+      if (row2.some((x3) => x3.trim())) rows.push(row2.map((x3) => x3.trim()));
+      row2 = [];
+    } else cur += ch;
+  }
+  row2.push(cur);
+  if (row2.some((x3) => x3.trim())) rows.push(row2.map((x3) => x3.trim()));
+  return rows;
+}
+
+// src/core/xlsx/reader.ts
+function decodeXml(s) {
+  return s.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+}
+function colIndex(letters2) {
+  let n = 0;
+  for (const ch of letters2) n = n * 26 + (ch.charCodeAt(0) - 64);
+  return Math.max(0, n - 1);
+}
+function readXlsxRows(data) {
+  const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
+  const zip = unzipSync(bytes);
+  const shared = [];
+  const ss = zip["xl/sharedStrings.xml"];
+  if (ss) {
+    for (const m of strFromU8(ss).matchAll(/<si>([\s\S]*?)<\/si>/g)) {
+      const parts = [...m[1].matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)].map((x3) => decodeXml(x3[1]));
+      shared.push(parts.join(""));
+    }
+  }
+  const sheets = Object.keys(zip).filter((n) => /^xl\/worksheets\/sheet\d+\.xml$/.test(n)).sort();
+  if (!sheets.length) return [];
+  const xml = strFromU8(zip[sheets[0]]);
+  const cells = [];
+  for (const rm of xml.matchAll(/<row[^>]*r="(\d+)"[^>]*>([\s\S]*?)<\/row>/g)) {
+    const r = Number(rm[1]);
+    for (const cm of rm[2].matchAll(/<c([^>]*)>([\s\S]*?)<\/c>/g)) {
+      const attrs = cm[1];
+      const body = cm[2];
+      const ref = /r="([A-Z]+)(\d+)"/.exec(attrs);
+      const c = ref ? colIndex(ref[1]) : 0;
+      const t = /t="([^"]+)"/.exec(attrs)?.[1];
+      let text = "";
+      if (t === "s") {
+        const v = /<v>([\s\S]*?)<\/v>/.exec(body)?.[1];
+        text = v != null ? shared[Number(v)] ?? "" : "";
+      } else if (t === "inlineStr") {
+        text = [...body.matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)].map((x3) => decodeXml(x3[1])).join("");
+      } else {
+        const v = /<v>([\s\S]*?)<\/v>/.exec(body)?.[1];
+        text = v != null ? decodeXml(v) : "";
+      }
+      if (text.trim()) cells.push({ r, c, v: text.replace(/\u00A0/g, " ").trim() });
+    }
+  }
+  const maxR = cells.reduce((m, x3) => Math.max(m, x3.r), 0);
+  const out = Array.from({ length: maxR }, () => []);
+  for (const x3 of cells) out[x3.r - 1][x3.c] = x3.v;
+  return out.map((row2) => Array.from(row2, (v) => v ?? ""));
+}
+function rowsToRosterText(rows) {
+  const head = /^(фио|ф\.?\s*и\.?\s*о\.?|обучающийся|студент|№|n)$/i;
+  return rows.map((r) => r.map((x3) => String(x3 ?? "").replace(/;/g, ",").replace(/\s+/g, " ").trim())).filter((r) => r.some(Boolean)).filter((r) => !head.test(r[0] || "")).map((r) => r.filter((_, i3) => i3 < 5).join("; ")).join("\n");
 }
 export {
   COMPETENCE_INDEX,
@@ -16343,9 +16854,11 @@ export {
   TAYBEL_MARKS,
   TAYBEL_TOTAL_COL,
   addDays,
+  allCompetenceSets,
   allocateDays,
   applyTemplateToStudent,
   assignmentKindPhrase,
+  attendanceInfo,
   buildDocumentByKind,
   buildFlowPackage,
   buildSingleDocFile,
@@ -16354,12 +16867,14 @@ export {
   buildTabyelModel,
   buildTabyelWorkbook,
   buildXlsx,
+  builtinCompetenceSets,
   cleanFio,
   cloneDiary,
   cloneOrganization,
   cloneSchedule,
   colName,
   compareIso,
+  competenceKey,
   countWorkdays,
   createFlow,
   createProject,
@@ -16374,6 +16889,7 @@ export {
   emptyDiaryItem,
   emptyOrganization,
   emptyScheduleItem,
+  findSimilarFios,
   fioFileStem,
   fmtDot,
   fmtLong,
@@ -16382,7 +16898,11 @@ export {
   generateDocx,
   generateStudentDocs,
   getCompetenceSet,
+  gradeFromAverage,
+  gradeHint,
   groupByOrg,
+  isHoliday,
+  isWeekend,
   isWorkday,
   isWorkedMark,
   isoDate,
@@ -16390,24 +16910,32 @@ export {
   kindAccusative,
   kindForTitle,
   kindGenitive,
+  levenshtein,
   listWorkdays,
   looksLikeFio,
   monthLabel,
   monthTitle,
   monthsBetween,
+  normFio,
+  normalizeCompetenceSets,
   normalizeGradeLabel,
   normalizeProject,
   normalizeTabyelMarks,
   parseCsvLoose,
+  parseCsvText,
   parseIso,
   parseRoster,
   periodDot,
   periodLong,
   projectJson,
+  readXlsxRows,
+  rowsToRosterText,
   safeFolderName,
   sanitizeSheetName,
+  setCustomCompetenceSets,
   shortFio,
   splitFio,
+  studentAverage,
   studentStatus,
   tabyelKind,
   tabyelMarkFor,
@@ -16418,6 +16946,8 @@ export {
   uid,
   validateFlow,
   validateStudent,
+  weekdayLong,
+  weekdayShort,
   workdaysInMonth,
   yearOf,
   zipFiles2 as zipFiles
