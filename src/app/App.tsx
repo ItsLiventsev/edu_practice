@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import type { CompetenceSetDef, DocKind, PracticeTemplateDef, ProjectState, Role, StudentRecord } from '../core/types';
 import {
@@ -369,6 +369,28 @@ export function App() {
     showToast(role === 'student' ? 'Создан файл студента' : 'Создан поток группы');
     logAudit('Создан файл', role === 'student' ? 'Студент' : 'Поток группы');
   };
+
+  /* Deep-link из лендинга: /edu_practice/?role=student|teacher сразу создаёт
+     нужный файл и убирает параметр из адреса, чтобы перезагрузка не плодила дубли. */
+  const roleLinkDone = useRef(false);
+  useEffect(() => {
+    if (roleLinkDone.current) return;
+    roleLinkDone.current = true;
+    if (activeId) return;
+    let role: Role | null = null;
+    try {
+      const param = new URLSearchParams(window.location.search).get('role');
+      if (param === 'student' || param === 'teacher') role = param;
+    } catch { /* старый браузер или file:// */ }
+    if (!role) return;
+    handleCreate(role);
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('role');
+      window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+    } catch { /* ignore */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleDemo = () => {
     const f = demoFile();
@@ -1021,6 +1043,7 @@ export function App() {
                   aria-pressed={activeFile.role === 'student'}
                   onClick={() => updateActive((f) => ({ ...f, role: 'student' }))}
                   title="Режим студента"
+                  aria-label="Режим студента"
                 >
                   <Icon name="cap" size={14} />
                   <span class="rs-txt">Студент</span>
@@ -1030,6 +1053,7 @@ export function App() {
                   aria-pressed={activeFile.role === 'teacher'}
                   onClick={() => updateActive((f) => ({ ...f, role: 'teacher' }))}
                   title="Режим преподавателя"
+                  aria-label="Режим преподавателя"
                 >
                   <Icon name="users" size={14} />
                   <span class="rs-txt">Преподаватель</span>
@@ -1045,7 +1069,7 @@ export function App() {
             <button class="tb-btn" type="button" onClick={() => setModal({ kind: 'help' })} aria-label="Помощь и FAQ" title="Помощь и FAQ">
               <Icon name="help" size={18} />
             </button>
-            <button class="tb-btn" type="button" onClick={() => setModal({ kind: 'search' })} aria-label="Поиск" title="Поиск (Ctrl+P)">
+            <button class="tb-btn" type="button" onClick={() => setModal({ kind: 'search' })} aria-label="Поиск" title="Поиск (Ctrl+K)">
               <Icon name="search" size={18} />
             </button>
             <button class="tb-btn" type="button" onClick={toggleTheme} aria-label="Сменить тему" title="Тема (Ctrl+Shift+L)">

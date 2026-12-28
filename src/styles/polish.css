@@ -1,4 +1,4 @@
-﻿/* ── единые отступы, размеры и дружелюбный вид ─────────────────────────── */
+/* ── единые отступы, размеры и дружелюбный вид ─────────────────────────── */
 .scroller { scroll-behavior: auto; }
 :root {
   --gap-card: 20px;
@@ -731,3 +731,10 @@ table.tabyel-table { min-width: 1280px; table-layout: fixed; }
 .side-more-pop hr { border: 0; border-top: 1px solid var(--line); margin: 4px 2px; }
 .side-more-pop .side-btn { min-height: 36px; }
 @keyframes sideMoreIn { from { opacity: 0; transform: translateY(6px) scale(.98); } to { opacity: 1; transform: none; } }
+
+/* Переключатель ролей на тач-экранах: цель ≥44 px и явные подписи
+   (на узком экране текст скрыт, доступное имя задано aria-label в App.tsx). */
+@media (pointer: coarse) {
+  .role-switch { height: auto; }
+  .role-switch button { min-width: 44px; min-height: 44px; padding: 6px 10px; }
+}
