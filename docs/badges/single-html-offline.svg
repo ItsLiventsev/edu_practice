@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="118" height="20" role="img" aria-label="one HTML: offline">
+  <title>one HTML: offline</title>
+  <rect width="118" height="20" rx="3" fill="#555"/>
+  <path d="M67 0h48a3 3 0 0 1 3 3v14a3 3 0 0 1-3 3H67z" fill="#2ea44f"/>
+  <g fill="#fff" font-family="Verdana,DejaVu Sans,Geneva,sans-serif" font-size="11" text-anchor="middle">
+    <text x="33.5" y="14">one HTML</text>
+    <text x="92.5" y="14">offline</text>
+  </g>
+</svg>
